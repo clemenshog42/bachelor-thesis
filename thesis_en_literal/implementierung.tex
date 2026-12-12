@@ -1,0 +1,90 @@
+\chapter{Design and Implementation}
+\label{sec:implementierung}
+
+While the previous chapter dealt with the methodology, this chapter describes the concrete implementation of the system. It explains how the architecture is structured and how the individual software components interact. It also covers the data structures used.
+
+\section{Software Architecture and Core Components}
+The system was implemented in Python and strictly follows the principles of object-oriented programming so that it remains maintainable and extensible. The core system is divided into three main scripts: detection models (\texttt{models.py}), state machine (\texttt{state\_machine.py}) and orchestration (\texttt{processor.py}).
+
+\subsection{The Module \texttt{models.py}: The \texttt{CatFlapPipeline}}
+The class \texttt{CatFlapPipeline} manages the detector and the segmentation model and simplifies their use. Both models are loaded when the object is initialised. Both absolute and relative model paths are resolved.
+
+The method \texttt{run\_detector} converts the frame to grayscale. It then runs object detection by calling \texttt{track} with the parameter \texttt{tracker='bytetrack.yaml'}, which activates the ByteTrack tracker built into Ultralytics and returns the bounding boxes together with their object IDs. The parameter \texttt{persist=True} ensures that the tracks are preserved between calls.
+
+The method \texttt{run\_prey\_detector} crops the frame as described in Section~\ref{sec:bildausschnitt}. The following code excerpt shows how this cropping is implemented and how it affects the cat face. Extending the box downwards ensures that the model receives enough information about possible prey in the cat's mouth. The geometry of the crop is encapsulated in the function \texttt{crop\_region} in the module \texttt{crop.py}. It also returns whether the extended box lies completely inside the frame.
+
+\begin{PythonCode}[caption={Asymmetric border extension for the crop}]
+CROP_PAD = (0.56, -0.47, 1.06)  # (sides, top, bottom), relative to the face box
+
+def crop_region(box, img_w, img_h, pad=CROP_PAD):
+    x1, y1, x2, y2 = box
+    fw, fh = x2 - x1, y2 - y1
+    pw, pt, pb = pad
+    ex1, ey1 = x1 - fw * pw, y1 - fh * pt
+    ex2, ey2 = x2 + fw * pw, y2 + fh * pb
+    inside = ex1 >= 0 and ey1 >= 0 and ex2 <= img_w and ey2 <= img_h
+    ...
+\end{PythonCode}
+The crop of the cat face is then processed by the segmentation model, which returns a confidence value for each prey item found. The highest of these values is passed to the state machine. If the model finds no prey, the value is 0.
+
+\subsection{The Module \texttt{state\_machine.py}: Temporal Aggregation}
+\label{sec:impl_sm}
+The state machine is implemented by the class \texttt{StateMachine}. The status of an individual cat is stored in the class \texttt{TrackState}, which keeps the history of confidence values in a \texttt{collections.deque} with a fixed maximum length (\texttt{history\_length = 30}). This data structure ensures that the oldest value is removed from the queue when the capacity limit is reached (``First-In-First-Out''). This removes the need for manual memory management.
+
+The following code excerpt shows the core logic of the \texttt{update} method. With each new frame, it computes the moving average (\texttt{numpy.mean}) and then switches the state accordingly.
+
+\begin{PythonCode}[caption={State determination using a moving average}]
+def update(self, prey_confidence, frame_idx, valid=True):
+    if not valid:  # crop reaches beyond the image border
+        self.last_seen = frame_idx
+        return self.current_state
+    self.confidence_history.append(prey_confidence)
+    self.last_seen = frame_idx
+
+    # Calculate moving average
+    avg_confidence = np.mean(self.confidence_history)
+
+    # Determine new state based on aggregated confidence
+    if avg_confidence >= self.threshold:
+        self.current_state = State.CAT_WITH_PREY
+    elif len(self.confidence_history) < self.confidence_history.maxlen:
+        self.current_state = State.GATHERING_HISTORY
+    else:
+        self.current_state = State.CAT_NO_PREY
+\end{PythonCode}
+
+If the crop does not lie completely inside the frame (\texttt{valid=False}), the cat is only marked as seen, and the confidence value is not added to the history.
+
+The class \texttt{StateMachine} manages the \texttt{TrackState} objects in a dictionary (\texttt{track\_id} $\rightarrow$ \texttt{TrackState}). At the beginning of each call, the method \texttt{process\_global\_state} iterates over this dictionary and removes all objects that the tracker has not been able to assign for more than 30 frames, in order to avoid memory leaks.
+
+As soon as one or more cats with prey in their mouths are detected, the \texttt{StateMachine} object raises an event reporting that cats are not allowed to enter. Otherwise, i.e.\ when all cats are clean, the event reports that entry is allowed. The lock is reported immediately, whereas unlocking is only reported once all cats visible in the current frame have a complete history and at least five seconds have passed since the last change.
+
+\subsection{The Orchestration (\texttt{processor.py})}
+The actual processing of the frames takes place in the script \texttt{processor.py}. The class \texttt{CatFlapProcessor} manages a \texttt{StateMachine} object, counts how many frames per second can be processed and provides the method \texttt{process\_frame}. This method is the core of the class: it receives a video frame, iterates over all detected cats and runs the segmentation for each of them. Finally, it updates the state machine and draws the visualisations (bounding boxes and state) onto the frame.
+
+Chapter~\ref{sec:material} already noted how difficult it is to collect high-quality images of cats with prey. To improve the segmentation model in a targeted way, a mechanism was implemented that stores images in which the model was uncertain (confidence value between 0.3 and 0.6). This allows the scenarios the model finds most difficult to be improved specifically. The feature is activated with the command line parameter \texttt{--save\_uncertain}. To save storage, once the mechanism has been triggered, saving is blocked for the same \texttt{track\_id} for 30 frames.
+
+\section{The Connection to the Hardware (\texttt{catflap.py})}
+The class \texttt{Catflap} in the script \texttt{catflap.py} provides the hardware interface. Different flap types are implemented as subclasses. The method \texttt{capture\_continuous} returns the next camera frame. In addition, the class provides methods for locking (\texttt{lock\_in} / \texttt{lock\_out}) and unlocking (\texttt{unlock\_in} / \texttt{unlock\_out}) the flap.
+
+\begin{itemize}
+	\item \texttt{lock\_in}: The cat may not enter the house.
+	\item \texttt{lock\_out}: The cat may not leave the house.
+	\item \texttt{unlock\_in} and \texttt{unlock\_out}: Lift the respective lock.
+\end{itemize}
+
+The subclass \texttt{SimulationCatflap} is used for simulation: it reads frames from a video file and simulates locking and unlocking with console output. For real operation, there are the classes \texttt{ServoCatflap}, which locks the flap with a servo motor, and \texttt{SureCatflap}, which connects to an existing SureFlap cat flap \cite{surepetcare_microchip}.
+
+\section{Execution Environments}
+Depending on the purpose, the system can be run in different environments, each with its own script.
+
+\subsection{The Local Test Environment (\texttt{main.py})}
+The script \texttt{main.py} was developed to quickly validate newly trained models in a local environment (e.g.\ a Windows laptop). The script reads a video file, and each video frame is passed through the \texttt{process\_frame} method of the class \texttt{CatFlapProcessor}. The visualisation is then drawn onto the video, which is played back.
+
+\subsection{The Test Environment on the Raspberry Pi (\texttt{pi\_main.py})}
+The script \texttt{pi\_main.py} was developed to test the interaction of all components on the target device. It allows each part -- detector, segmentation model, servo and camera -- to be tested in isolation. It is also used to measure how many frames per second the Raspberry Pi 5 can process. Otherwise, the script works in the same way as \texttt{main.py}.
+
+\subsection{Real-World Operation (\texttt{pi\_server.py})}
+The scripts mentioned above are not sufficient for real operation. To allow the flap to be locked or unlocked manually and the current camera images to be viewed during operation, the script \texttt{pi\_server.py} provides these functions as HTTP endpoints using the \texttt{flask} package.
+
+Here, too, a \texttt{CatFlapProcessor} object is created and managed, which continuously receives the camera frames. If the global access state of its \texttt{StateMachine} object changes, an event is raised, as described in Section~\ref{sec:impl_sm}. If all cats are clean, the flap is unlocked; otherwise, it is locked. When the cat flap has been unlocked, a timer starts that locks the flap again after 30 seconds.

@@ -1,0 +1,143 @@
+\chapter{Methodology and Development}
+\label{sec:methodik}
+
+This chapter explains the conceptual development and technical implementation of the detection system presented in this thesis. It describes the path from the problem statement to the solution and discusses the design decisions and the architecture of the individual components of the processing pipeline in more detail.
+
+\section{Overall Architecture and Data Flow}
+Neither object detection nor image segmentation alone is sufficient to reliably judge whether a cat is carrying prey in its mouth. Since only a limited dataset of cats with prey is available, it makes sense to split this task into several stages \cite{baumann2020smartcatflap}. This results in a processing pipeline of object detection, object tracking, image segmentation and temporal state modelling. The final processing pipeline looks as follows:
+
+\begin{enumerate}
+	\item A frame is captured by the camera.
+	\item The YOLO object detector analyses the frame.
+	\begin{enumerate}
+		\item If no cat is found, the pipeline ends here.
+		\item If at least one cat is found, each cat face is extracted from the frame.
+	\end{enumerate}
+	\item The ByteTrack algorithm assigns an identity to each cat face, or creates a new one if the cat has just entered the frame.
+	\item The YOLO segmentation model examines each crop individually and returns, for each cat, a confidence value that it is carrying prey.
+	\item The state machine aggregates the segmentation results over time and then decides which state (e.g.\ ``cat with prey'') each tracked cat is in.
+	\begin{enumerate}
+		\item If a cat is carrying prey in its mouth, the flap is locked.
+		\item If all cats have been recognised as clean over the entire time window, the flap is unlocked.
+	\end{enumerate}
+\end{enumerate}
+
+Figure~\ref{fig:pipeline} gives an overview of the processing pipeline.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		node distance=4mm,
+		box/.style={draw, rounded corners, align=center, text width=6cm, minimum height=8mm, font=\small},
+		note/.style={font=\footnotesize, align=left, text width=5cm},
+		>={Stealth}]
+		\node[box] (cam) {Camera image in grayscale};
+		\node[box, below=of cam] (det) {Face detector (YOLO26n)};
+		\node[box, below=of det] (trk) {Object tracking (ByteTrack)};
+		\node[box, below=of trk] (crop) {Border extension and crop};
+		\node[box, below=of crop] (seg) {Prey segmentation (YOLO26n-seg)};
+		\node[box, below=of seg] (sm) {State machine per cat};
+		\node[box, below=of sm] (dec) {Decision on the flap};
+		\foreach \a/\b in {cam/det, det/trk, trk/crop, crop/seg, seg/sm, sm/dec}
+			\draw[->] (\a) -- (\b);
+		\node[note, right=5mm of cam] {approx.\ 8 frames per second};
+		\node[note, right=5mm of det] {bounding boxes of the cat faces};
+		\node[note, right=5mm of trk] {unique identity per cat};
+		\node[note, right=5mm of crop] {56\,\% on each side, 106\,\% downwards, 47\,\% smaller at the top};
+		\node[note, right=5mm of seg] {highest confidence value for prey};
+		\node[note, right=5mm of sm] {average over 30 frames, threshold 0.3};
+		\node[note, right=5mm of dec] {lock on prey, unlock for clean cats};
+	\end{tikzpicture}
+	\caption{Overview of the system's processing pipeline.}
+	\label{fig:pipeline}
+\end{figure}
+
+\section{Preprocessing for Infrared Night Vision}
+Since cats do not only bring prey home in daylight, a central requirement is that the system also works at night and in poor lighting. This creates a further difficulty: night vision cameras switch to infrared in darkness and then produce grayscale images.
+
+To prevent the network from relying on colour information, all images are converted to grayscale before training and inference. Otherwise, neither object detection nor image segmentation would work reliably at night.
+
+\section{Training and Adaptation of the Object Detector (YOLO26n)}
+For object detection, the YOLO26 architecture in the \texttt{yolo26n} variant is used. It is the smallest variant and combines high detection accuracy with the inference speed required on single-board computers.
+
+The standard YOLO26 models are not specifically trained to detect cat faces. Therefore, the model was fine-tuned for exactly this problem \cite{yosinski2014transferable}. This is based on the Kaggle dataset (Cat Dataset by Crawford \cite{kaggle2024cat}), since it already contains face annotations. The dataset contains the coordinates of the eyes, ears and mouth. To make them usable for YOLO, they must be converted into a bounding box format. For this purpose, an algorithm was developed that derives the box width from the ears and the box height from the ears and the mouth.
+
+The YOLO26n model was fine-tuned for 100 epochs at a resolution of 640x640 pixels using the standard YOLO augmentation \cite{ultralytics_augmentation}. To avoid overfitting, training stops early if there is no improvement for ten epochs \cite{goodfellow2016deep}.
+
+\section{Automated Generation of the Segmentation Dataset}
+Unfortunately, there was no usable dataset for segmenting whether a cat is carrying prey in its mouth. Training requires two kinds of images: cats with prey and cats without prey. Images of cats without prey can again be taken from the Kaggle dataset (Cat Dataset by Crawford \cite{kaggle2024cat}). Images of cats with prey, on the other hand, are hard to obtain: most are of poor quality or protected by copyright.
+
+I therefore had Gemini \cite{geminiteam2023gemini} generate the images of cats with prey. Using the official Gemini Application Programming Interface (API), I developed an algorithm that automatically generates images of cats with prey in different poses and at different distances while respecting the usage limit.
+
+To prepare the dataset for fine-tuning the YOLO26n segmentation model, the previously trained cat face detector is used. It detects the cat faces in the images without prey and crops them in exactly the same way as later during inference. These crops are added to the dataset as negative examples without annotation. The images with prey were annotated with segmentation masks of the prey using the AI-assisted annotation of Roboflow \cite{roboflow2025} and then checked by hand.
+
+The segmentation model therefore always receives the same kind of input: the extended crop around the cat face with little background. This provides a suitable basis for training, since the segmentation model receives exactly the same kind of input images during inference.
+
+\section{Crop Extraction}
+\label{sec:bildausschnitt}
+Since the segmentation model takes the detector's output as input, the crop must contain all the information it needs. The detector works best when trained on the cat face alone, but the segmentation model also needs to see what is below the cat's mouth.
+
+The detector's bounding box is therefore modified before it is passed to the segmentation model. The cat face is extended downwards by 106\,\% of the face height and by 56\,\% of the face width on each side to make sure that the prey is inside the crop. Since the detector's bounding box also includes the ears, it is reduced at the top by 47\,\% of the face height. These values are chosen so that the crop matches the images on which the segmentation model was trained.
+
+The detector and the segmentation model were trained directly on single-channel grayscale images and receive the frame or the crop as a single-channel image. Beforehand, the crop is padded to a square with black borders. Figure~\ref{fig:ausschnitt} shows an example.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=\textwidth]{images/beispiel_ausschnitt.png}
+	\caption{Left: frame from a test video with the bounding box of the face detector (green) and the extended box (orange). Right: the square-padded grayscale crop that the segmentation model receives.}
+	\label{fig:ausschnitt}
+\end{figure}
+
+
+\section{Training of the Segmentation Model (YOLO Segmentation)}
+As with the detector, a YOLO model is used for segmentation. Since we already work within the Ultralytics ecosystem and modern YOLO versions provide highly optimised networks for segmentation tasks, this was an obvious choice.
+
+The model receives a 640x640 pixel image and returns a segmentation mask and a confidence value for each detected prey item. Since the dataset is relatively small, training relies heavily on data augmentation (random rotation of up to 10°, horizontal flipping, variation of brightness and saturation). Mosaic augmentation, which combines four images into one, is disabled so that small prey is not lost. These augmentation steps make the model more robust to unfamiliar cat poses.
+
+\section{Object Tracking and Development of the State Model}
+\label{sec:methodik_zustand}
+As a cat approaches the flap, the image quality changes considerably due to motion blur or unfavourable angles. As a result, the outputs of the segmentation model fluctuate. If, for example, the prey is briefly occluded, the cat would be let into the house.
+
+To mitigate this problem, the object detection was extended with the ByteTrack algorithm. When a cat first appears in the frame, it receives a unique object ID, which stays the same for this cat in all following frames. Based on this unique identity, a state machine could then be developed. The class \texttt{StateMachine} manages one \texttt{TrackState} object for each detected cat (\texttt{track\_id}). The model has four states:
+
+\begin{itemize}
+    \item \texttt{NO\_CAT}: There is no relevant object in the field of view.
+    \item \texttt{GATHERING\_HISTORY}: A cat has been detected, but there are not yet enough frames for a decision.
+    \item \texttt{CAT\_NO\_PREY}: A cat has been detected, but it is not carrying prey.
+    \item \texttt{CAT\_WITH\_PREY}: A cat has been detected and is carrying prey with sufficient certainty.
+\end{itemize}
+
+So that the decision does not depend on the latest frame alone, the \texttt{TrackState} object stores a history of the segmentation model's confidence values for the last 30 frames. With each new frame, the state is recomputed from the moving average of this history. If the average reaches or exceeds the threshold of 0.3, the cat is marked as \texttt{CAT\_WITH\_PREY}. If it falls below the threshold, the cat is marked as \texttt{CAT\_NO\_PREY}, provided that 30 values have already been collected. Figure~\ref{fig:zustaende} shows the transitions between the states of a cat.
+
+If the extended crop extends beyond the image border, for example when the cat is standing directly in front of the camera, part of the region where the prey would be is missing. The confidence value of such a frame is therefore not added to the history, and the cat's state remains unchanged. The cat still counts as detected and is not removed from memory.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[
+		>={Stealth},
+		st/.style={draw, rounded corners, minimum height=9mm, minimum width=3.6cm, inner sep=4pt, font=\small\ttfamily},
+		lbl/.style={font=\footnotesize, align=center}]
+		\node[st] (g) at (0,0) {GATHERING\_HISTORY};
+		\node[st] (np) at (-4,-3.6) {CAT\_NO\_PREY};
+		\node[st] (wp) at (4,-3.6) {CAT\_WITH\_PREY};
+		\node[st] (nc) at (0,-6.6) {NO\_CAT};
+		\draw[<-] (g.north) -- ++(0,0.7) node[above, font=\footnotesize] {new cat detected};
+		\draw[->] (g.south west) -- node[lbl, above left] {history full,\\ $\bar{p} < 0.3$} (np.north);
+		\draw[->] (g.south east) -- node[lbl, above right, pos=0.4] {$\bar{p} \geq 0.3$} (wp.north west);
+		\draw[->] (wp.north) to[out=90, in=0] node[lbl, above right, pos=0.3] {history incomplete,\\ $\bar{p} < 0.3$} (g.east);
+		\draw[->] ([yshift=2mm]np.east) -- node[lbl, above, pos=0.25] {$\bar{p} \geq 0.3$} ([yshift=2mm]wp.west);
+		\draw[->] ([yshift=-2mm]wp.west) -- node[lbl, below, pos=0.25] {history full,\\ $\bar{p} < 0.3$} ([yshift=-2mm]np.east);
+		\draw[->, dashed] (np.south) -- (nc.north west);
+		\draw[->, dashed] (wp.south) -- (nc.north east);
+		\draw[->, dashed] (g.south) -- (nc.north);
+	\end{tikzpicture}
+	\caption{States of a tracked cat. $\bar{p}$ denotes the average confidence value over the last 30 frames. Dashed: the cat is removed from memory if it has not been detected for 30 frames.}
+	\label{fig:zustaende}
+\end{figure}
+
+
+The threshold of 0.3 was chosen based on the parameter series in Section~\ref{sec:ablation_sm}. Since the average over 30 frames already smooths out individual outliers strongly, the threshold can be set low without the cat being kept outside unjustly. This value is not set in stone, however. If it were more important to the end user that the cat is let in when in doubt, the value would be set higher, for example to 0.5. With a time window of 30 frames, however, this brings no advantage for the cat, since the comfort error is the same for all thresholds examined (Section~\ref{sec:ablation_sm}).
+
+The decision on the flap is derived from the states of all cats. If at least one cat is carrying prey, the flap is locked immediately. It is only unlocked when all cats in the frame have a complete history and are considered clean. Cats without a complete history are only taken into account if they are visible in the current frame. As a result, if the tracker assigns a cat a new identity, the abandoned short-lived track does not block unlocking. A cat with prey, on the other hand, keeps the flap locked until it is removed from memory, even if it is temporarily not detected. It is only removed after it has not been detected for 30 frames (3.75 seconds). To prevent the flap from constantly opening and closing, it can be unlocked again no earlier than five seconds after the last change.
+
+To prevent memory leaks in the state machine, cats that have left the field of view or have not been found for more than 30 frames (\texttt{max\_missed\_frames}) are removed from memory.

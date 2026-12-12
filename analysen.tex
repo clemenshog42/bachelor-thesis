@@ -1,156 +1,166 @@
 \chapter{Tests und Analysen}
 \label{sec:analysen}
 
-In diesem Kapitel wird die Leistungsfähigkeit des gesamten Systems evaluiert. Die Beurteilung erfolgt anhand von KI-generierten Videodaten, die dem System während der Trainingsphase nicht präsentiert wurden. Im Fokus steht dabei die Frage, ob die Verbesserungen durch zeitliche Aggregation und die zweistufige Verarbeitungskette zuverlässiger sind als die alleinige Verwendung der Objekterkennung und Segmentierung. Dabei ist es interessant zu sehen, in welchen Szenarien diese Zusätze das System deutlich beeinflussen.
+In diesem Kapitel wird die Leistungsfähigkeit des gesamten Systems evaluiert. Die Beurteilung erfolgt anhand der KI-generierten Testvideos aus Abschnitt~\ref{sec:testdaten}, die dem System während der Trainingsphase nicht präsentiert wurden. Im Fokus steht dabei die Frage, ob die Verbesserungen durch zeitliche Aggregation, Objektverfolgung und die zweistufige Verarbeitungskette zuverlässiger sind als die alleinige Verwendung der Objekterkennung und Segmentierung. Zusätzlich wird untersucht, in welchen Szenarien diese Komponenten das Ergebnis beeinflussen.
 
 
-\section{Modell-Performance (Training \& Validation)}
-Da die YOLO-Modelle einen wesentlichen Teil der Zuverlässigkeit des Systems beeinflussen, werfen wir zuerst einen Blick auf deren isolierte Leistung.
+\section{Leistung der einzelnen Modelle}
+\label{sec:modelle}
+Da die YOLO-Modelle einen wesentlichen Teil der Zuverlässigkeit des Systems beeinflussen, wird zuerst deren isolierte Leistung auf den Validierungsdaten (Abschnitt~\ref{sec:datensaetze}) betrachtet.
 
-In diesem Unterkapitel wird vor allem auf die Trainingsmetriken eingegangen. Besonders Interessant sind dabei die Verlustfunktionen, welche angeben wie viele Fehler auf den jeweiligen Datensatz (Training oder Validierung) passiert sind. Die Informationen der Wahrheitsmatrizzen geben dabei Einsicht wie viele Objekte erkannt, fälschlicherweise erkannt oder vom Modell erfunden wurden.
+In diesem Abschnitt wird vor allem auf die Trainingsmetriken eingegangen. Die Verlustfunktionen geben an, wie groß der Fehler auf dem jeweiligen Datensatz (Training oder Validierung) ist. Die Wahrheitsmatrizen geben Einsicht, wie viele Objekte erkannt, übersehen oder fälschlicherweise erkannt wurden.
 
 \subsection{Leistung der Objekterkennung}
-Die Trainingsmetriken (Abbildung \ref{fig:training_det}) für den Katzengesicht-Detektor, zeigen einen kontinuierlich sinkenden Trainingsfehler (\emph{engl. Loss}) und eine hohe Genauigkeit (\emph{engl. Precision}) in der Validierung im Verlauf von 100 Epochen.
+Die Trainingsmetriken (Abbildung~\ref{fig:training_det}) für den Katzengesicht-Detektor zeigen einen kontinuierlich sinkenden Trainingsfehler (\emph{engl. Loss}) und eine hohe Präzision (\emph{engl. Precision}) in der Validierung im Verlauf von 100 Epochen.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\textwidth]{images/results.png}
+    \includegraphics[width=\textwidth]{images/results.png}
     \caption{Trainingsverlauf und Metriken des YOLO-Objektdetektors.}
     \label{fig:training_det}
 \end{figure}
 
-Die Wahrheitsmatrix (\emph{engl. Confusion Matrix}) der Objekterkennung (Abbildung \ref{fig:confusion_det}) verdeutlicht die Präzision bei der Lokalisierung. Sie zeigt, dass bei der Validierung 1.676 Katzengesichter korrekt erkannt wurden. Das Modell hat jedoch zwei Katzengesichter erkannt, obwohl dort keines war, und eines hat es komplett übersehen. Die Matrix belegt also dass der Detektor nahezu fehlerfrei auf den Validierungsdaten funktionierte.
+Die Wahrheitsmatrix (\emph{engl. Confusion Matrix}) des Detektors (Abbildung~\ref{fig:confusion_det}) verdeutlicht die Präzision bei der Lokalisierung. Sie zeigt, dass von den 1.677 Katzengesichtern der Validierungsdaten 1.676 korrekt erkannt wurden. Das Modell hat jedoch zwei Katzengesichter erkannt, obwohl dort keines war, und eines hat es übersehen. Die Matrix belegt also, dass der Detektor auf den Validierungsdaten nahezu fehlerfrei arbeitet.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.6\textwidth]{images/confusion_matrix.png}
+    \includegraphics[width=0.75\textwidth]{images/confusion_matrix.png}
     \caption{Wahrheitsmatrix (Detektor).}
     \label{fig:confusion_det}
 \end{figure}
 
-Eine wichtige Metrik, welche auch auf den Validierungsdaten beruht, ist die Präzision-Trefferquote-Kurve (\emph{engl. Precision-Recall-Curve}), sie zeigt, welche Präzision und Trefferquote das Modell bei unterschiedlichen Konfidenzschwellen erreicht \cite{everingham2010pascal, lin2014coco}. In diesem Fall zeigt der Verlauf, dass das Modell über nahezu alle Konfidenzschwellen gleichzeitig eine hohe Präzision und eine hohe Trefferquote erreicht.
+Eine wichtige Metrik, welche auch auf den Validierungsdaten beruht, ist die Präzision-\hspace{0pt}Trefferquote-\hspace{0pt}Kurve (\emph{engl. Precision-Recall-Curve}, Abbildung~\ref{fig:pr_curve_det}). Sie zeigt, welche Präzision und Trefferquote das Modell bei unterschiedlichen Konfidenzschwellen erreicht \cite{everingham2010pascal, lin2014coco}. In diesem Fall zeigt der Verlauf, dass das Modell über nahezu alle Konfidenzschwellen gleichzeitig eine hohe Präzision und eine hohe Trefferquote erreicht.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.6\textwidth]{images/BoxPR_curve.png}
-    \caption{Präzision-Trefferquote-Kurve (\emph{engl. Precision-Recall-Curve}).}
+    \includegraphics[width=0.75\textwidth]{images/BoxPR_curve.png}
+    \caption{Präzision-Trefferquote-Kurve des Detektors.}
     \label{fig:pr_curve_det}
 \end{figure}
 
-Die F1-Maß-Kurve (Abbildung \ref{fig:f1_curve_det}) zeigt wie sich die Leistung des Modells bei Änderung des Konfidenzschwellenwerts \cite{ultralytics_confidence} verändert. Dadurch können wir den optimalen Schwellenwert für den realen Betrieb des Modells ermitteln. Da die Kurve bis $\approx 0,85$ flach bleibt, d.h. hier wird keine Katze übersehen, fällt sie $> 0{,}85$ stark ab. Das zeigt, dass ab diesem Schwellenwert auch reale Katzen leicht übersehen werden. In der Praxis zeigt sich, dass bei einem Konfidenzschwellwert von $\approx 0,75$ ein gutes Verhältnis zwischen „Katze wird nicht erkannt“ und „es wird eine Katze erkannt, wo sich keine befindet“ entsteht. Im Betrieb wird der Detektor dennoch mit einem niedrigen Schwellenwert von 0,1 ausgeführt, da ByteTrack auch Erkennungen mit niedrigem Konfidenzwert für die Zuordnung verwendet \cite{zhang2022bytetrack}.
+Die F1-Maß-Kurve (Abbildung~\ref{fig:f1_curve_det}) zeigt, wie sich die Leistung des Modells bei Änderung des Konfidenzschwellenwerts \cite{ultralytics_confidence} verändert. Die Kurve bleibt bis etwa 0,85 flach, d.\,h. in diesem Bereich wird kaum eine Katze übersehen. Oberhalb von 0,85 fällt sie stark ab, ab diesem Schwellenwert werden also auch tatsächlich vorhandene Katzen übersehen. Im Betrieb wird der Detektor dennoch mit einem niedrigen Schwellenwert von 0,1 ausgeführt, da ByteTrack auch Erkennungen mit niedrigem Konfidenzwert für die Zuordnung verwendet \cite{zhang2022bytetrack}.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.6\textwidth]{images/BoxF1_curve.png}
-    \caption{F1-Maß-Kurve.}
+    \includegraphics[width=0.75\textwidth]{images/BoxF1_curve.png}
+    \caption{F1-Maß-Kurve des Detektors.}
     \label{fig:f1_curve_det}
 \end{figure}
 
-Die Abbildung \ref{fig:val_pred_det} liefert einen Eindruck auf die Erkennungsleistung des Modells, wenn man es auf die Validierungsdaten ansetzt.
+Abbildung~\ref{fig:val_pred_det} liefert einen Eindruck von der Erkennungsleistung des Modells auf den Validierungsdaten.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\textwidth]{images/val_batch0_pred.jpg}
+    \includegraphics[width=0.9\textwidth]{images/val_batch0_pred.jpg}
     \caption{Vorhersagen des Detektors auf dem Validierungsdatensatz.}
     \label{fig:val_pred_det}
 \end{figure}
 
 \subsection{Leistung der Bildsegmentierung}
-Die folgenden Trainingsmetriken des Beute-Segmentierungsmodells zeigen, dass das Modell seine Aufgabe erfolgreich gelernt hat.
-Beim betrachten der Verlustfunktionen wird ersichtlich, dass das Modell über die Epochen weniger Fehler sowohl bei Training als auch Validierung macht. Der Validierungsfehler der Segmentierung sinkt in der zweiten Hälfte des Trainings jedoch kaum noch, während der Trainingsfehler weiter sinkt. Weitere Epochen verbessern das Modell daher kaum noch, und es deutet sich eine beginnende Überanpassung an.
+Die Trainingsmetriken des Beute-Segmentierungsmodells (Abbildung~\ref{fig:training_cls}) zeigen, dass das Modell seine Aufgabe auf den Validierungsdaten gelernt hat.
+Beim Betrachten der Verlustfunktionen wird ersichtlich, dass das Modell über die Epochen weniger Fehler sowohl bei Training als auch Validierung macht. Der Validierungsfehler der Segmentierung sinkt in der zweiten Hälfte des Trainings jedoch kaum noch, während der Trainingsfehler weiter sinkt. Weitere Epochen verbessern das Modell daher kaum noch, und es deutet sich eine beginnende Überanpassung an.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\textwidth]{images/seg_results.png}
+    \includegraphics[width=\textwidth]{images/seg_results.png}
     \caption{Trainingsverlauf und Metriken des YOLO-Segmentierungsmodells.}
     \label{fig:training_cls}
 \end{figure}
 
-Die Präzision-Trefferquote-Kurve der Segmentierungsmasken (Abbildung \ref{fig:pr_curve_seg}) zeigt, dass das Modell bis zu einer Trefferquote von etwa 94\,\% keine einzige Fehlerkennung liefert. Auf dem Validierungsdatensatz erreicht es eine mAP50 von 0,945.
+Die Präzision-Trefferquote-Kurve der Segmentierungsmasken (Abbildung~\ref{fig:pr_curve_seg}) zeigt, dass das Modell bis zu einer Trefferquote von etwa 94\,\% keine einzige Fehlerkennung liefert. Auf dem Validierungsdatensatz erreicht es eine mAP50 von 0,945.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.6\textwidth]{images/seg_pr_curve.png}
+    \includegraphics[width=0.75\textwidth]{images/seg_pr_curve.png}
     \caption{Präzision-Trefferquote-Kurve der Segmentierungsmasken.}
     \label{fig:pr_curve_seg}
 \end{figure}
 
-Die F1-Maß-Kurve (Abbildung \ref{fig:f1_curve_seg}) erreicht ihr Maximum von 0,97 bei einem Konfidenzschwellenwert von 0,728. Zwischen etwa 0,1 und 0,85 bleibt sie nahezu konstant, das Modell reagiert in diesem Bereich also kaum empfindlich auf die Wahl des Schwellenwerts.
+Die F1-Maß-Kurve (Abbildung~\ref{fig:f1_curve_seg}) erreicht ihr Maximum von 0,97 bei einem Konfidenzschwellenwert von 0,728. Zwischen etwa 0,1 und 0,85 bleibt sie nahezu konstant, das Modell reagiert in diesem Bereich also kaum empfindlich auf die Wahl des Schwellenwerts.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.6\textwidth]{images/seg_f1_curve.png}
+    \includegraphics[width=0.75\textwidth]{images/seg_f1_curve.png}
     \caption{F1-Maß-Kurve des Segmentierungsmodells.}
     \label{fig:f1_curve_seg}
 \end{figure}
 
-Mithilfe der Abbildung \ref{fig:val_pred_cls} lässt sich gut erkennen, wie gut das Modell mit unbekannten Daten umgeht.
+Abbildung~\ref{fig:val_pred_cls} zeigt beispielhafte Vorhersagen des Modells auf Validierungsbildern, die nicht für das Training verwendet wurden.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\textwidth]{images/seg_val_pred.jpg}
+    \includegraphics[width=0.9\textwidth]{images/seg_val_pred.jpg}
     \caption{Beispielhafte Vorhersagen des Segmentierungsmodells auf dem Validierungsdatensatz.}
     \label{fig:val_pred_cls}
 \end{figure}
 
-Rein auf dem Papier würden diese Modelle fast fehlerfreie Aussagen treffen. Die Validierungsdaten stammen jedoch aus derselben Quelle wie die Trainingsdaten und bilden die Bedingungen an der Katzenklappe nur eingeschränkt ab. Die entscheidende Frage ist jedoch, wie verhält sich das System im Praxiseinsatz und welche Vorteile bietet die Verarbeitungskette gegenüber der reinen Detektion und Segmentierung.
+Auf den Validierungsdaten arbeiten beide Modelle nahezu fehlerfrei. Die Validierungsdaten stammen jedoch aus derselben Quelle wie die Trainingsdaten und bilden die Bedingungen an der Katzenklappe nur eingeschränkt ab (Tabelle~\ref{tab:bildstatistik}). Die folgenden Abschnitte untersuchen daher, wie sich das Gesamtsystem auf den Testvideos verhält und welche Vorteile die Verarbeitungskette gegenüber der reinen Detektion und Segmentierung bietet.
 
-\section{Evaluationsmethodik und Datensatz}
+\section{Evaluationsmethodik}
 \label{sec:evaluationsmethodik}
-Für die Evaluation des Gesamtsystems wird ein eigener Testdatensatz aus KI-generierten Videosequenzen erstellt. Dieses Kapitel beschreibt den Aufbau des Datensatzes, die Annotation der Referenzdaten und die verwendeten Metriken.
-
-\subsection{Testdatensatz}
-Die Testbasis bilden zehn Videopaare, die mit dem Videomodell Veo über Gemini \cite{geminiteam2023gemini} erzeugt werden. Jedes Video zeigt die Perspektive einer fest montierten Kamera unmittelbar über der Katzenklappe, auf die sich eine oder zwei Katzen zubewegen. Ein Videopaar besteht aus einer Sequenz, in der eine Katze ein Beutetier im Maul trägt, und einem Gegenstück mit identischer Szene und möglichst identischem Bewegungsablauf, in dem keine Katze Beute trägt. Dadurch unterscheiden sich die beiden Videos eines Paares ausschließlich im Vorhandensein der Beute.
-
-Die Videopaare decken unterschiedliche Fellfarben, Beutetiere (Maus, Vogel, Ratte und Wühlmaus), Lichtverhältnisse (Tag, Dämmerung und Infrarot-Nachtsicht) sowie Szenen mit zwei Katzen ab. Die Videos besitzen eine Länge von zehn Sekunden bei 24 Bildern pro Sekunde. Da das System auf dem Raspberry Pi 5 rund 8 Bilder pro Sekunde verarbeitet, werden die Videos für die Evaluation auf 8 Bilder pro Sekunde ausgedünnt. Dadurch entsprechen die gemessenen Entscheidungszeiten dem realen Betrieb.
-
-\subsection{Annotation der Referenzdaten}
-Für jedes Video wird eine Referenzannotation erstellt. Sie legt für jede Katze die Zeitintervalle fest, in denen die Katze im Bild sichtbar ist, in denen ihr Gesicht erkennbar ist und in denen sie Beute trägt. Aus diesen Intervallen ergibt sich für jedes Einzelbild der korrekte Zustand der Katzenklappe: Befindet sich mindestens eine Katze mit Beute im Bild, muss die Klappe gesperrt sein, andernfalls darf sie geöffnet werden.
+Für die Evaluation des Gesamtsystems werden die 20 Testvideos mit ihren Referenzannotationen aus Abschnitt~\ref{sec:testdaten} verwendet. Dieser Abschnitt beschreibt die verwendeten Metriken und den Ablauf der Auswertung.
 
 \subsection{Definition der System-Metriken}
-Nachdem alle Videosequenzen die Verarbeitungskette durchlaufen sind, kann man die Metriken für das gesamte System erstellen. Diese leiten sich aus Wahrheitsmatrix ab:
+Nachdem alle Videosequenzen die Verarbeitungskette durchlaufen haben, werden die Metriken für das gesamte System berechnet. Diese leiten sich aus der Wahrheitsmatrix ab:
 
 \begin{itemize}
-    \item \textbf{Richtig-Positiv-Ergebnis (\emph{engl. True Positive}) (TP):} Katze mit Beute darf nicht ins Haus (korrekte Sperrung).
-    \item \textbf{Falsch-Negativ-Ergebnis (\emph{engl. False Negative}) (FN):} Katze mit Beute darf ins Haus (Beute gelangt fälschlicherweise hinein).
-    \item \textbf{Richtig-Negativ-Ergebnis (\emph{engl. True Negative}) (TN):} Katze ohne Beute darf ins Haus (korrekter Durchlass).
-    \item \textbf{Falsch-Positiv-Ergebnis (\emph{engl. False Positive}) (FP):} Katze ohne Beute darf nicht ins Haus (Fehlalarm).
+    \item \emph{Richtig-Positiv-Ergebnis (TP):} Katze mit Beute darf nicht ins Haus (korrekte Sperrung).
+    \item \emph{Falsch-Negativ-Ergebnis (FN):} Katze mit Beute darf ins Haus (Beute gelangt fälschlicherweise hinein).
+    \item \emph{Richtig-Negativ-Ergebnis (TN):} Katze ohne Beute darf ins Haus (korrekter Durchlass).
+    \item \emph{Falsch-Positiv-Ergebnis (FP):} Katze ohne Beute darf nicht ins Haus (Fehlalarm).
 \end{itemize}
 
-Im Kontext einer Katzenklappe besitzt die Katze aus Nutzersicht die höchste Priorität. Ein Falsch-Positiv-Ergebnis (Fehlalarm) bedeutet, dass das Haustier grundlos vor einer verschlossenen Tür steht. Um das Vertrauen des Tieres in die Klappe nicht zu zerstören, liegt der Fokus der Evaluierung primär auf der Vermeidung solcher Fehlalarme (hohe Präzision). Ein seltenes Falsch-Negativ-Ergebnis (\emph{engl. False Negative}) (eine Maus gelangt ins Haus) wird im Tausch für eine stressfreie Nutzung der Klappe durch die Katze bewusst in Kauf genommen. Bei der Wahl der Parameter wird daher zuerst sichergestellt, dass keine saubere Katze dauerhaft ausgesperrt wird. Unter dieser Bedingung wird anschließend der Sicherheitsfehler minimiert.
-
+Im Kontext einer Katzenklappe besitzt die Katze aus Nutzersicht die höchste Priorität. Ein Falsch-Positiv-Ergebnis (Fehlalarm) bedeutet, dass das Haustier grundlos vor einer verschlossenen Tür steht. Um das Vertrauen des Tieres in die Klappe nicht zu zerstören, liegt der Fokus der Evaluierung primär auf der Vermeidung solcher Fehlalarme (hohe Präzision). Ein seltenes Falsch-Negativ-Ergebnis (eine Maus gelangt ins Haus) wird im Tausch für eine stressfreie Nutzung der Klappe durch die Katze bewusst in Kauf genommen. Bei der Wahl der Parameter wird daher zuerst sichergestellt, dass keine saubere Katze dauerhaft ausgesperrt wird. Unter dieser Bedingung wird anschließend der Sicherheitsfehler minimiert.
 
 Anders als eine Bewertung auf Videoebene erfasst die bildweise Auswertung auch kurzzeitige Fehlentscheidungen. Für jedes Einzelbild mit sichtbarer Katze wird der Zustand der Klappe mit der Referenzannotation verglichen. Daraus ergeben sich folgende Kennzahlen:
 
 \begin{itemize}
     \item \emph{Sicherheitsfehler}: Anteil der Einzelbilder, in denen die Klappe geöffnet ist, obwohl eine Katze mit Beute sichtbar ist.
-    \item \emph{Komfortfehler}: Anteil der Einzelbilder, in denen die Klappe gesperrt ist, obwohl nur saubere Katzen sichtbar sind. Gezählt wird erst nach einer Karenzzeit von drei Sekunden ab dem Erkennen des Katzengesichts, da der Zustandsautomat zu Beginn bewusst sperrt.
+    \item \emph{Komfortfehler}: Anteil der Einzelbilder, in denen die Klappe gesperrt ist, obwohl nur saubere Katzen sichtbar sind. Gezählt wird erst nach einer Karenzzeit von drei Sekunden ab dem Erkennen des Katzengesichts, da der Zustandsautomat zu Beginn bewusst sperrt (Anforderung \emph{Komfort} in Abschnitt~\ref{sec:anforderungen}).
     \item \emph{Präzision}, \emph{Trefferquote} und \emph{F1-Maß} der Entscheidung \glqq Klappe sperren\grqq\ über alle Einzelbilder mit sichtbarer Katze. Einzelbilder mit sauberen Katzen innerhalb der Karenzzeit werden dabei nicht berücksichtigt.
     \item \emph{Durchgelassene Beute}: Anzahl der Videos mit Beute, in denen die Klappe mindestens einmal geöffnet wurde.
-    \item \emph{Entscheidungszeit}: Zeit vom Erkennen des Katzengesichts bis zur ersten korrekten Entscheidung, also bis zur Sperrung bei einer Katze mit Beute beziehungsweise bis zur Freigabe bei einer sauberen Katze. Als Zeitpunkt des Erkennens gilt der Beginn des Intervalls, in dem das Gesicht laut Referenzannotation deutlich erkennbar ist. Da der Detektor die Katze häufig bereits aus größerer Entfernung erkennt, kann der Zustandsautomat zu diesem Zeitpunkt bereits einen Teil seiner Historie gesammelt haben. Die Entscheidungszeit kann daher kürzer sein als das Zeitfenster von 3,75~Sekunden. Die Wartezeit von fünf Sekunden gilt nur für eine erneute Freigabe nach einem Zustandswechsel.
+    \item \emph{Entscheidungszeit}: Zeit vom Erkennen des Katzengesichts bis zur ersten korrekten Entscheidung, also bis zur Sperrung bei einer Katze mit Beute beziehungsweise bis zur Freigabe bei einer sauberen Katze. Als Zeitpunkt des Erkennens gilt der Beginn des Intervalls, in dem das Gesicht laut Referenzannotation deutlich erkennbar ist. Da der Detektor die Katze häufig bereits aus größerer Entfernung erkennt, kann der Zustandsautomat zu diesem Zeitpunkt bereits einen Teil seiner Historie gesammelt haben. Die Entscheidungszeit kann daher kürzer sein als das Zeitfenster von 3,75~Sekunden. Eine Entscheidungszeit von 0,00~s bedeutet, dass die korrekte Entscheidung bereits im ersten Einzelbild des Intervalls vorliegt. Die Wartezeit von fünf Sekunden gilt nur für eine erneute Freigabe nach einem Zustandswechsel.
     \item \emph{Übersehene Katzen}: Anteil der Einzelbilder mit erkennbarem Katzengesicht, in denen das System keine Katze detektiert.
 \end{itemize}
 
 Die Auswertung erfolgt in zwei Schritten. Zunächst werden Detektor und Segmentierungsmodell einmal pro Video und Konfiguration ausgeführt und die Ergebnisse jedes Einzelbildes protokolliert. Anschließend wird der Zustandsautomat auf diesen Protokollen nachgebildet. Dadurch lassen sich unterschiedliche Parameter des Zustandsautomaten ohne erneute Inferenz vergleichen.
 
 \section{Ergebnisse der Evaluation}
-Das Gesamtsystem wird in der finalen Konfiguration ausgewertet: Gesichtsdetektor und Segmentierungsmodell arbeiten auf Graustufenbildern, der Zustandsautomat verwendet ein Zeitfenster von 30 Einzelbildern und einen Schwellenwert von 0,3. Einzelbilder, deren Bildausschnitt über den Bildrand hinausragt, fließen nicht in die Historie ein. Die Herleitung dieser Parameter ist in Abschnitt~\ref{sec:ablation_sm} beschrieben. Tabelle~\ref{tab:system_eval} fasst die Ergebnisse auf den 20 Videos des Testdatensatzes zusammen.
+\label{sec:ergebnisse}
+Das Gesamtsystem wird in der finalen Konfiguration ausgewertet: Gesichtsdetektor und Segmentierungsmodell arbeiten auf Graustufenbildern, der Zustandsautomat verwendet ein Zeitfenster von 30 Einzelbildern und einen Schwellenwert von 0,3. Einzelbilder, deren Bildausschnitt über den Bildrand hinausragt, fließen nicht in die Historie ein. Die Herleitung dieser Parameter ist in Abschnitt~\ref{sec:ablation_sm} beschrieben. Tabelle~\ref{tab:system_eval_beute} fasst die Ergebnisse auf den zehn Videos mit Beute zusammen, Tabelle~\ref{tab:system_eval_sauber} jene auf den zehn Videos ohne Beute.
 
-\begin{table}[H]
+\begin{table}[htbp]
     \centering
-    \begin{tabular}{lcc}
-        \toprule
-        Metrik & Videos mit Beute & Videos ohne Beute \\
-        \midrule
-        Sicherheitsfehler & 0,0\,\% & -- \\
-        Komfortfehler & -- & 0,0\,\% \\
-        Durchgelassene Beute & 0 von 10 & -- \\
-        Ausgesperrte saubere Katzen & -- & 0 von 10 \\
-        Entscheidungszeit & 0,25\,s & 2,01\,s \\
-        \bottomrule
-    \end{tabular}
-    \caption{Ergebnisse des Gesamtsystems auf dem Testdatensatz.}
-    \label{tab:system_eval}
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \small
+        \begin{tabular}{lr}
+            \toprule
+            Metrik & Wert \\
+            \midrule
+            Sicherheitsfehler & 0,0\,\% \\
+            Durchgelassene Beute & 0 von 10 \\
+            Entscheidungszeit (Sperre) & 0,25\,s \\
+            \bottomrule
+        \end{tabular}
+        \caption{Ergebnisse auf den zehn Videos mit Beute.}
+        \label{tab:system_eval_beute}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \small
+        \begin{tabular}{lr}
+            \toprule
+            Metrik & Wert \\
+            \midrule
+            Komfortfehler & 0,0\,\% \\
+            Ausgesperrte saubere Katzen & 0 von 10 \\
+            Entscheidungszeit (Freigabe) & 2,01\,s \\
+            \bottomrule
+        \end{tabular}
+        \caption{Ergebnisse auf den zehn Videos ohne Beute.}
+        \label{tab:system_eval_sauber}
+    \end{minipage}
 \end{table}
 
 Über alle Einzelbilder mit sichtbarer Katze erreicht die Entscheidung \glqq Klappe sperren\grqq\ eine Präzision von 1,000, eine Trefferquote von 1,000 und ein F1-Maß von 1,000. In 4,5\,\% der Einzelbilder mit erkennbarem Katzengesicht detektiert das System keine Katze. Getrennt nach Lichtverhältnissen liegen Sicherheits- und Komfortfehler sowohl bei Tag- als auch bei Infrarot-Aufnahmen bei 0,0\,\%.
@@ -164,50 +174,55 @@ Keine saubere Katze wird ausgesperrt, und in keinem der zehn Videos mit Beute wi
 
 Das längere Zeitfenster von 30 Einzelbildern gleicht beide Fälle aus. Die Randregel verhindert zusätzlich, dass Einzelbilder, in denen die Beute aus dem Bildausschnitt ragt, die Katze entlasten: Ohne Randregel wird die Klappe auch mit 30 Einzelbildern in einem Video kurzzeitig geöffnet (Sicherheitsfehler 0,5\,\%). Da die Parameter auf denselben Testvideos gewählt wurden, auf denen sie bewertet werden, ist dieses Ergebnis als optimistisch einzuschätzen.
 
-In den Szenen mit zwei Katzen weist der Tracker (ByteTrack) derselben Katze teilweise mehrmals eine neue Identität zu. Die dabei entstehenden kurzlebigen Tracks blockieren die Freigabe nicht, da nur Katzen berücksichtigt werden, die im aktuellen Einzelbild sichtbar sind (Abschnitt~\ref{sec:methodik_zustand}). Die Freigabe verzögert sich dadurch in diesen Szenen auf bis zu 2,8~Sekunden, bleibt aber innerhalb der Karenzzeit.
-
 \section{Ablationsstudien}
-In den folgenden Ablationsstudien wird jeweils eine Komponente des Systems entfernt oder ersetzt, während alle übrigen Komponenten unverändert bleiben. Alle Studien verwenden den Testdatensatz und die Metriken aus Abschnitt~\ref{sec:evaluationsmethodik}.
+\label{sec:ablation}
+In den folgenden Ablationsstudien wird jeweils eine Komponente des Systems entfernt oder ersetzt, während alle übrigen Komponenten unverändert bleiben. Alle Studien verwenden den Testdatensatz und die Metriken aus Abschnitt~\ref{sec:evaluationsmethodik}. In den Tabellen steht jeweils die Konfiguration des finalen Systems in der ersten Ergebnisspalte.
 
 \subsection{Zustandsautomat}
 \label{sec:ablation_sm}
-Um die Wirksamkeit und Notwendigkeit der zeitlichen Aggregation (Zustandsautomat) zu validieren, wurde eine Ablationsstudie durchgeführt. Achtung! Eine anfängliche Sperre ist gewollt: Auch wenn die Katze keine Beute trägt, wird ihr der Zugang so lange verweigert, bis sie beweist, dass sie sauber ist. Deshalb werden Komfortfehler erst nach der Karenzzeit von drei Sekunden gezählt. Bei dieser Studie wurde das exakt selbe System zweimal auf alle 20 Testvideos angewendet:
+Um die Wirksamkeit und Notwendigkeit der zeitlichen Aggregation (Zustandsautomat) zu überprüfen, wurde eine Ablationsstudie durchgeführt. Eine anfängliche Sperre ist dabei gewollt: Auch wenn die Katze keine Beute trägt, wird ihr der Zugang so lange verweigert, bis sie beweist, dass sie sauber ist. Deshalb werden Komfortfehler erst nach der Karenzzeit von drei Sekunden gezählt. Bei dieser Studie wurde das exakt selbe System zweimal auf alle 20 Testvideos angewendet:
 
 \begin{enumerate}
-    \item \textbf{Volles System:} Mit aktivem Zustandsautomaten und einem \glqq gleitenden Durchschnitt\grqq\ (\emph{engl. moving average})\ über 30 Einzelbilder (\texttt{history\_length=30}).
-    \item \textbf{Ablation:} Da der Zustandsautomat deaktiviert wurde, basierte die Entscheidung über die Klappensperre ausschließlich auf dem Ergebnis des aktuellen Einzelbildes. (\texttt{history\_length=1}).
+    \item \emph{Volles System:} mit aktivem Zustandsautomaten und einem gleitenden Durchschnitt (\emph{engl. moving average}) über 30 Einzelbilder (\texttt{history\_length=30}).
+    \item \emph{Ablation:} Da der Zustandsautomat deaktiviert wurde, basiert die Entscheidung über die Klappensperre ausschließlich auf dem Ergebnis des aktuellen Einzelbildes (\texttt{history\_length=1}).
 \end{enumerate}
-
 
 Tabelle~\ref{tab:sm_ablation} stellt beide Konfigurationen gegenüber. Für die Entscheidung auf Basis des aktuellen Einzelbildes wird ein Schwellenwert von 0,5 verwendet, für das volle System der Schwellenwert 0,3 aus der nachfolgenden Parameterreihe.
 
-\begin{table}[H]
+\begin{table}[htbp]
     \centering
     \begin{tabular}{lrr}
         \toprule
-        Metrik & Ohne Zustandsautomat & Mit Zustandsautomat \\
+        Metrik & Mit Zustandsautomat & Ohne Zustandsautomat \\
         \midrule
-        Sicherheitsfehler & 12,6\,\% & 0,0\,\% \\
-        Komfortfehler & 19,0\,\% & 0,0\,\% \\
-        Präzision & 0,904 & 1,000 \\
-        Trefferquote & 0,874 & 1,000 \\
-        F1-Maß & 0,889 & 1,000 \\
-        Durchgelassene Beute & 10 von 10 & 0 von 10 \\
+        Sicherheitsfehler & 0,0\,\% & 12,6\,\% \\
+        Komfortfehler & 0,0\,\% & 19,0\,\% \\
+        Präzision & 1,000 & 0,904 \\
+        Trefferquote & 1,000 & 0,874 \\
+        F1-Maß & 1,000 & 0,889 \\
+        Durchgelassene Beute & 0 von 10 & 10 von 10 \\
         Ausgesperrte saubere Katzen & 0 von 10 & 0 von 10 \\
         \bottomrule
     \end{tabular}
-    \caption{Zweistufiges System ohne Zustandsautomat (Zeitfenster von einem Einzelbild, Schwellenwert 0,5) und mit Zustandsautomat (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3).}
+    \caption{Zweistufiges System mit Zustandsautomat (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3) und ohne Zustandsautomat (Zeitfenster von einem Einzelbild, Schwellenwert 0,5).}
     \label{tab:sm_ablation}
 \end{table}
 
-Ohne Zustandsautomat ist die Klappe in 12,6\,\% der Einzelbilder mit Beute geöffnet, und in jedem der zehn Videos mit Beute wird die Klappe mindestens einmal freigegeben. Gleichzeitig ist die Klappe in 19,0\,\% der Einzelbilder mit sauberen Katzen gesperrt. Einzelne Fehlentscheidungen des Segmentierungsmodells wirken sich ohne zeitliche Aggregation unmittelbar auf den Zustand der Klappe aus. Mit Zustandsautomat sinken Sicherheits- und Komfortfehler auf 0,0\,\%.
+Ohne Zustandsautomat ist die Klappe in 12,6\,\% der Einzelbilder mit Beute geöffnet, und in jedem der zehn Videos mit Beute wird die Klappe mindestens einmal freigegeben. Gleichzeitig ist die Klappe in 19,0\,\% der Einzelbilder mit sauberen Katzen gesperrt. Einzelne Fehlentscheidungen des Segmentierungsmodells wirken sich ohne zeitliche Aggregation unmittelbar auf den Zustand der Klappe aus. Mit Zustandsautomat liegen Sicherheits- und Komfortfehler bei 0,0\,\%.
 
-Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5, 8, 10, 15, 20, 25 und 30 Einzelbilder) und den Schwellenwert (0,2 bis 0,8) ausgewertet. Sie zeigt den Zielkonflikt zwischen Sicherheitsfehlern, Komfortfehlern und Entscheidungszeit und dient der Festlegung der finalen Parameter. Tabelle~\ref{tab:sm_sweep} enthält die Ergebnisse aller Kombinationen. Ein Zeitfenster von einem Einzelbild entspricht dem System ohne Zustandsautomat, die Randregel wird dort nicht angewendet. Der Anteil übersehener Katzen beträgt in allen Kombinationen 4,5\,\%, da er nur vom Detektor abhängt. In keiner Kombination wird eine saubere Katze dauerhaft ausgesperrt.
+Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5, 8, 10, 15, 20, 25 und 30 Einzelbilder) und den Schwellenwert (0,2 bis 0,8) ausgewertet. Sie zeigt den Zielkonflikt zwischen Sicherheitsfehlern, Komfortfehlern und Entscheidungszeit und dient der Festlegung der finalen Parameter. Abbildung~\ref{fig:sweep} zeigt Sicherheitsfehler, Komfortfehler und die Anzahl der Videos mit durchgelassener Beute für alle Kombinationen, Tabelle~\ref{tab:sm_sweep} enthält zusätzlich F1-Maß und Entscheidungszeiten. Ein Zeitfenster von einem Einzelbild entspricht dem System ohne Zustandsautomat, die Randregel wird dort nicht angewendet. Der Anteil übersehener Katzen beträgt in allen Kombinationen 4,5\,\%, da er nur vom Detektor abhängt. In keiner Kombination wird eine saubere Katze dauerhaft ausgesperrt.
 
-\begin{table}[H]
+\begin{figure}[htbp]
     \centering
-    \footnotesize
-    \renewcommand{\arraystretch}{0.92}
+    \includegraphics[width=\textwidth]{images/sweep_heatmap.png}
+    \caption{Parameterreihe des Zustandsautomaten: Sicherheitsfehler, Komfortfehler und Anzahl der Videos mit durchgelassener Beute je Zeitfenster und Schwellenwert. Dunklere Felder bedeuten mehr Fehler, die gewählte Konfiguration ist umrandet.}
+    \label{fig:sweep}
+\end{figure}
+
+\begin{table}[htbp]
+    \centering
+    \scriptsize
+    \renewcommand{\arraystretch}{0.68}
     \begin{tabular}{rrrrrrrr}
         \toprule
         & & & & & Durchgel. & \multicolumn{2}{c}{Entscheidungszeit [s]} \\
@@ -221,7 +236,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         1 & 0,6 & 16,9\,\% & 15,6\,\% & 0,872 & 10/10 & 0,13 & 0,00 \\
         1 & 0,7 & 18,1\,\% & 15,6\,\% & 0,864 & 10/10 & 0,13 & 0,00 \\
         1 & 0,8 & 16,0\,\% & 15,6\,\% & 0,877 & 10/10 & 0,13 & 0,00 \\
-        \midrule
         3 & 0,2 & 7,9\,\% & 13,3\,\% & 0,928 & 10/10 & 0,13 & 0,00 \\
         3 & 0,3 & 8,9\,\% & 13,6\,\% & 0,922 & 10/10 & 0,14 & 0,00 \\
         3 & 0,4 & 11,6\,\% & 13,8\,\% & 0,906 & 10/10 & 0,14 & 0,00 \\
@@ -229,7 +243,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         3 & 0,6 & 17,1\,\% & 14,4\,\% & 0,873 & 10/10 & 0,15 & 0,00 \\
         3 & 0,7 & 16,4\,\% & 7,2\,\% & 0,894 & 10/10 & 0,20 & 0,00 \\
         3 & 0,8 & 20,2\,\% & 7,2\,\% & 0,870 & 10/10 & 0,40 & 0,00 \\
-        \midrule
         5 & 0,2 & 5,8\,\% & 13,8\,\% & 0,938 & 9/10 & 0,14 & 0,00 \\
         5 & 0,3 & 8,9\,\% & 13,8\,\% & 0,921 & 10/10 & 0,14 & 0,00 \\
         5 & 0,4 & 12,0\,\% & 14,6\,\% & 0,902 & 10/10 & 0,15 & 0,00 \\
@@ -237,7 +250,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         5 & 0,6 & 16,0\,\% & 0,0\,\% & 0,913 & 10/10 & 0,18 & 0,00 \\
         5 & 0,7 & 19,5\,\% & 0,0\,\% & 0,892 & 10/10 & 0,26 & 0,00 \\
         5 & 0,8 & 20,2\,\% & 0,0\,\% & 0,887 & 10/10 & 0,46 & 0,00 \\
-        \midrule
         8 & 0,2 & 7,8\,\% & 14,1\,\% & 0,927 & 7/10 & 0,14 & 0,00 \\
         8 & 0,3 & 8,6\,\% & 14,6\,\% & 0,921 & 8/10 & 0,16 & 0,00 \\
         8 & 0,4 & 9,9\,\% & 7,9\,\% & 0,929 & 10/10 & 0,18 & 0,00 \\
@@ -245,7 +257,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         8 & 0,6 & 12,2\,\% & 0,0\,\% & 0,935 & 10/10 & 0,23 & 0,00 \\
         8 & 0,7 & 15,2\,\% & 0,0\,\% & 0,917 & 10/10 & 0,31 & 0,00 \\
         8 & 0,8 & 25,2\,\% & 0,0\,\% & 0,856 & 10/10 & 0,44 & 0,00 \\
-        \midrule
         10 & 0,2 & 5,0\,\% & 14,6\,\% & 0,940 & 5/10 & 0,15 & 0,04 \\
         10 & 0,3 & 7,4\,\% & 7,9\,\% & 0,943 & 5/10 & 0,18 & 0,04 \\
         10 & 0,4 & 5,9\,\% & 0,0\,\% & 0,970 & 9/10 & 0,19 & 0,04 \\
@@ -253,7 +264,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         10 & 0,6 & 11,5\,\% & 0,0\,\% & 0,939 & 10/10 & 0,26 & 0,04 \\
         10 & 0,7 & 12,8\,\% & 0,0\,\% & 0,932 & 10/10 & 0,35 & 0,04 \\
         10 & 0,8 & 30,2\,\% & 0,0\,\% & 0,822 & 10/10 & 0,52 & 0,04 \\
-        \midrule
         15 & 0,2 & 2,9\,\% & 7,9\,\% & 0,966 & 3/10 & 0,18 & 0,25 \\
         15 & 0,3 & 4,8\,\% & 0,0\,\% & 0,976 & 4/10 & 0,20 & 0,25 \\
         15 & 0,4 & 6,5\,\% & 0,0\,\% & 0,966 & 5/10 & 0,23 & 0,25 \\
@@ -261,7 +271,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         15 & 0,6 & 9,8\,\% & 0,0\,\% & 0,949 & 10/10 & 0,40 & 0,25 \\
         15 & 0,7 & 16,1\,\% & 0,0\,\% & 0,912 & 10/10 & 0,84 & 0,25 \\
         15 & 0,8 & 23,5\,\% & 0,0\,\% & 0,867 & 10/10 & 0,81 & 0,25 \\
-        \midrule
         20 & 0,2 & 1,8\,\% & 0,0\,\% & 0,991 & 2/10 & 0,19 & 0,73 \\
         20 & 0,3 & 2,5\,\% & 0,0\,\% & 0,987 & 2/10 & 0,23 & 0,73 \\
         20 & 0,4 & 3,5\,\% & 0,0\,\% & 0,982 & 3/10 & 0,25 & 0,73 \\
@@ -269,7 +278,6 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         20 & 0,6 & 7,5\,\% & 0,0\,\% & 0,961 & 6/10 & 0,66 & 0,73 \\
         20 & 0,7 & 14,0\,\% & 0,0\,\% & 0,925 & 9/10 & 1,18 & 0,73 \\
         20 & 0,8 & 22,1\,\% & 0,0\,\% & 0,876 & 10/10 & 1,56 & 0,73 \\
-        \midrule
         25 & 0,2 & 0,0\,\% & 0,0\,\% & 1,000 & 0/10 & 0,20 & 1,35 \\
         25 & 0,3 & 1,6\,\% & 0,0\,\% & 0,992 & 2/10 & 0,24 & 1,35 \\
         25 & 0,4 & 3,0\,\% & 0,0\,\% & 0,985 & 3/10 & 0,28 & 1,35 \\
@@ -277,9 +285,8 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         25 & 0,6 & 12,9\,\% & 0,0\,\% & 0,931 & 5/10 & 1,08 & 1,35 \\
         25 & 0,7 & 16,8\,\% & 0,0\,\% & 0,909 & 8/10 & 1,40 & 1,35 \\
         25 & 0,8 & 24,1\,\% & 0,0\,\% & 0,863 & 10/10 & 1,88 & 1,35 \\
-        \midrule
         30 & 0,2 & 0,0\,\% & 0,0\,\% & 1,000 & 0/10 & 0,20 & 2,01 \\
-        \textbf{30} & \textbf{0,3} & \textbf{0,0\,\%} & \textbf{0,0\,\%} & \textbf{1,000} & \textbf{0/10} & \textbf{0,25} & \textbf{2,01} \\
+        \emph{30} & \emph{0,3} & \emph{0,0\,\%} & \emph{0,0\,\%} & \emph{1,000} & \emph{0/10} & \emph{0,25} & \emph{2,01} \\
         30 & 0,4 & 1,9\,\% & 0,0\,\% & 0,991 & 2/10 & 0,30 & 2,01 \\
         30 & 0,5 & 8,4\,\% & 0,0\,\% & 0,956 & 3/10 & 0,70 & 2,01 \\
         30 & 0,6 & 9,0\,\% & 0,0\,\% & 0,953 & 4/10 & 1,10 & 2,01 \\
@@ -287,71 +294,99 @@ Zusätzlich wird eine Parameterreihe über die Länge des Zeitfensters (1, 3, 5,
         30 & 0,8 & 21,1\,\% & 0,0\,\% & 0,882 & 9/10 & 2,49 & 2,01 \\
         \bottomrule
     \end{tabular}
-    \caption{Parameterreihe des Zustandsautomaten über die Länge des Zeitfensters (in Einzelbildern) und den Schwellenwert. Die gewählte Konfiguration ist fett hervorgehoben. Ein Zeitfenster von einem Einzelbild entspricht einem System ohne Zustandsautomat.}
+    \caption{Parameterreihe des Zustandsautomaten über die Länge des Zeitfensters (in Einzelbildern) und den Schwellenwert. Die gewählte Konfiguration ist kursiv hervorgehoben. Ein Zeitfenster von einem Einzelbild entspricht einem System ohne Zustandsautomat. Eine Entscheidungszeit von 0,00~s bedeutet eine Freigabe im ersten Einzelbild.}
     \label{tab:sm_sweep}
 \end{table}
 
 Aus der Parameterreihe lassen sich folgende Zusammenhänge ablesen:
 
 \begin{itemize}
-    \item \emph{Länge des Zeitfensters}: Bei einem Schwellenwert von 0,3 sinken mit zunehmender Länge des Zeitfensters sowohl der Sicherheitsfehler (von 11,1\,\% auf 0,0\,\%) als auch die Anzahl der Videos, in denen Beute durchgelassen wird (von 10 auf 0). Kurze Fehlentscheidungen des Segmentierungsmodells werden über mehr Einzelbilder gemittelt und führen seltener zu einer Freigabe. Bei hohen Schwellenwerten ist dieser Zusammenhang nicht zu beobachten. Ab einem Zeitfenster von 15 Einzelbildern liegt der Komfortfehler bei Schwellenwerten ab 0,3 bei 0,0\,\%.
+    \item \emph{Länge des Zeitfensters}: Bei einem Schwellenwert von 0,3 sinken mit zunehmender Länge des Zeitfensters sowohl der Sicherheitsfehler (11,1\,\% bei einem Einzelbild, 0,0\,\% bei 30 Einzelbildern) als auch die Anzahl der Videos, in denen Beute durchgelassen wird (10 bzw.\ 0). Kurze Fehlentscheidungen des Segmentierungsmodells werden über mehr Einzelbilder gemittelt und führen seltener zu einer Freigabe. Bei hohen Schwellenwerten ist dieser Zusammenhang nicht zu beobachten. Ab einem Zeitfenster von 15 Einzelbildern liegt der Komfortfehler bei Schwellenwerten ab 0,3 bei 0,0\,\%.
     \item \emph{Schwellenwert}: Ein niedriger Schwellenwert sperrt die Klappe bereits bei einem geringen mittleren Beuteanteil. Dadurch sinkt der Sicherheitsfehler, bei Zeitfenstern von drei bis 15 Einzelbildern steigt jedoch der Komfortfehler. Ab einem Zeitfenster von 20 Einzelbildern bleibt der Komfortfehler auch bei einem Schwellenwert von 0,2 bei 0,0\,\%.
     \item \emph{Entscheidungszeit}: Längere Zeitfenster verzögern die Freigabe für saubere Katzen, da der Zustandsautomat zuerst eine ausreichende Historie sammeln muss. Gleichzeitig steigt mit dem Schwellenwert in der Regel die Zeit bis zur Sperrung bei Katzen mit Beute. Bei 20, 25 und 30 Einzelbildern beträgt die mittlere Entscheidungszeit für saubere Katzen 0,73, 1,35 und 2,01~Sekunden und liegt damit unter der Karenzzeit von drei Sekunden.
 \end{itemize}
 
 Nur drei Kombinationen arbeiten auf dem Testdatensatz ohne Sicherheits- und Komfortfehler: ein Zeitfenster von 25 Einzelbildern mit dem Schwellenwert 0,2 sowie ein Zeitfenster von 30 Einzelbildern mit den Schwellenwerten 0,2 und 0,3. Bei 30 Einzelbildern ist das Ergebnis damit weniger empfindlich gegenüber der Wahl des Schwellenwerts. Gewählt wird der Schwellenwert 0,3, da ein einzelner Fehlalarm den Durchschnitt dabei weniger leicht über die Schwelle hebt. Keine saubere Katze wird ausgesperrt. Bei 8 Bildern pro Sekunde entspricht das Zeitfenster einer Historie von 3,75~Sekunden. Diese Konfiguration wird daher als finale Parametrisierung des Zustandsautomaten festgelegt und in allen folgenden Ablationsstudien verwendet.
 
+\subsection{Objektverfolgung}
+\label{sec:ablation_tracking}
+In dieser Studie wird untersucht, welchen Beitrag die Objektverfolgung mit ByteTrack leistet. In der Ablation werden alle Erkennungen eines Einzelbildes ohne Tracker derselben Katze zugeordnet, sodass sich alle Katzen eine gemeinsame Historie teilen. Detektor, Segmentierungsmodell und Parameter des Zustandsautomaten bleiben unverändert. Tabelle~\ref{tab:ablation_tracking} zeigt die Ergebnisse.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{lrrrr}
+        \toprule
+        & \multicolumn{2}{c}{Mit Zustandsautomat} & \multicolumn{2}{c}{Ohne Zustandsautomat} \\
+        \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+        Metrik & Mit Tracking & Ohne & Mit Tracking & Ohne \\
+        \midrule
+        Sicherheitsfehler & 0,0\,\% & 4,3\,\% & 12,6\,\% & 17,6\,\% \\
+        Komfortfehler & 0,0\,\% & 0,0\,\% & 19,0\,\% & 22,1\,\% \\
+        F1-Maß & 1,000 & 0,978 & 0,889 & 0,853 \\
+        Übersehene Katzen & 4,5\,\% & 2,8\,\% & 4,5\,\% & 2,8\,\% \\
+        Durchgelassene Beute & 0 von 10 & 3 von 10 & 10 von 10 & 10 von 10 \\
+        Entscheidungszeit (sauber) & 2,01\,s & 1,31\,s & 0,00\,s & 0,00\,s \\
+        \bottomrule
+    \end{tabular}
+    \caption{Zweistufiges System mit und ohne Objektverfolgung, jeweils mit Zustandsautomat (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3) und ohne Zustandsautomat (Zeitfenster von einem Einzelbild, Schwellenwert 0,5).}
+    \label{tab:ablation_tracking}
+\end{table}
+
+Mit Zustandsautomat lässt das System ohne Objektverfolgung in drei von zehn Videos Beute durch, mit Objektverfolgung in keinem. Betroffen sind die beiden Videos mit zwei Katzen sowie ein Infrarot-Video mit einer Katze. In den Szenen mit zwei Katzen fließen die niedrigen Konfidenzwerte der sauberen Katze in dieselbe Historie ein wie jene der Katze mit Beute und senken deren Durchschnitt unter den Schwellenwert. Ohne Objektverfolgung werden zudem weniger Katzen übersehen (2,8\,\% gegenüber 4,5\,\%), da ByteTrack Erkennungen erst nach einer Bestätigung über mehrere Einzelbilder einer Identität zuordnet.
+
+Zur Stabilität der Objektverfolgung wird die Anzahl der Identitäten je Video mit der Anzahl der annotierten Katzen verglichen. Über alle 20 Videos vergibt ByteTrack 20 zusätzliche Identitäten, davon 13 für Tracks, die kürzer als eine Sekunde (acht Einzelbilder) bestehen. Die meisten zusätzlichen Identitäten entfallen auf die beiden Tag-Videos mit zwei Katzen (vier bzw.\ fünf). Die dabei entstehenden kurzlebigen Tracks blockieren die Freigabe nicht, da nur Katzen ohne vollständige Historie berücksichtigt werden, die im aktuellen Einzelbild sichtbar sind (Algorithmus~\ref{alg:global}). Die Freigabe verzögert sich dadurch in diesen Szenen auf bis zu 2,8~Sekunden, bleibt aber innerhalb der Karenzzeit.
+
 \subsection{Detektion und Segmentierung gegenüber Detektion}
 \label{sec:ablation_1stage}
-Zur Validierung der Architektur unserer zweistufigen Kette (Detektor + Segmentierungsmodell) wurde für diese Studie ein einstufiger Objektdetektor (YOLO26) trainiert. Dieser besitzt zwei Klassen: „Katze mit Beute” und „Katze ohne Beute”. Beide Klassen besitzen gleich viele Daten. Der einstufige Detektor wurde mit denselben Bildern trainiert wie das Segmentierungsmodell, damit sich beide Ansätze nur in der Architektur unterscheiden.
+Zur Überprüfung der zweistufigen Architektur (Detektor und Segmentierungsmodell) wurde für diese Studie ein einstufiger Objektdetektor (YOLO26) trainiert. Dieser besitzt zwei Klassen: \glqq Katze mit Beute\grqq\ und \glqq Katze ohne Beute\grqq. Beide Klassen besitzen gleich viele Daten. Der einstufige Detektor wurde mit denselben Bildern trainiert wie das Segmentierungsmodell, damit sich beide Ansätze nur in der Architektur unterscheiden. Abbildung~\ref{fig:ablation_1stage_train} zeigt den Trainingsverlauf, Abbildung~\ref{fig:ablation_1stage_conf} die Wahrheitsmatrix auf den Validierungsdaten.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\textwidth]{images/1stage_ablation_results.png}
+    \includegraphics[width=\textwidth]{images/1stage_ablation_results.png}
     \caption{Trainingsmetriken des einstufigen Objektdetektors.}
     \label{fig:ablation_1stage_train}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.7\textwidth]{images/1stage_ablation_confusionmatrix.png}
-    \caption{Konfusionsmatrix des einstufigen Objektdetektors auf den Validierungsdaten.}
+    \includegraphics[width=0.8\textwidth]{images/1stage_ablation_confusionmatrix.png}
+    \caption{Wahrheitsmatrix des einstufigen Objektdetektors auf den Validierungsdaten.}
     \label{fig:ablation_1stage_conf}
 \end{figure}
 
-
-Um die Modelle isoliert zu vergleichen, wurde der Zustandsautomat wieder deaktiviert (\texttt{history\_length=1}). Dabei wurde evaluiert wie viele Sicherheits- und Komfortfehler beide Systeme trafen, sowie wie viele Katzen insgesamt im Video übersehen wurden.
+Um die Modelle isoliert zu vergleichen, wurde der Zustandsautomat wieder deaktiviert (\texttt{history\_length=1}). Dabei wurde ausgewertet, wie viele Sicherheits- und Komfortfehler beide Systeme trafen, sowie wie viele Katzen insgesamt im Video übersehen wurden.
 Zusätzlich werden beide Systeme mit dem Zustandsautomaten in der finalen Konfiguration (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3) ausgewertet. Tabelle~\ref{tab:ablation_1stage} zeigt die Ergebnisse beider Varianten.
 
-\begin{table}[H]
+\begin{table}[htbp]
     \centering
     \begin{tabular}{lrrrr}
         \toprule
-        & \multicolumn{2}{c}{Ohne Zustandsautomat} & \multicolumn{2}{c}{Mit Zustandsautomat} \\
+        & \multicolumn{2}{c}{Mit Zustandsautomat} & \multicolumn{2}{c}{Ohne Zustandsautomat} \\
         \cmidrule(lr){2-3}\cmidrule(lr){4-5}
         Metrik & Zweistufig & Einstufig & Zweistufig & Einstufig \\
         \midrule
-        Sicherheitsfehler & 12,6\,\% & 9,9\,\% & 0,0\,\% & 8,5\,\% \\
-        Komfortfehler & 19,0\,\% & 61,5\,\% & 0,0\,\% & 24,6\,\% \\
-        Präzision & 0,904 & 0,750 & 1,000 & 0,884 \\
-        Trefferquote & 0,874 & 0,901 & 1,000 & 0,915 \\
-        F1-Maß & 0,889 & 0,819 & 1,000 & 0,899 \\
+        Sicherheitsfehler & 0,0\,\% & 8,5\,\% & 12,6\,\% & 9,9\,\% \\
+        Komfortfehler & 0,0\,\% & 24,6\,\% & 19,0\,\% & 61,5\,\% \\
+        Präzision & 1,000 & 0,884 & 0,904 & 0,750 \\
+        Trefferquote & 1,000 & 0,915 & 0,874 & 0,901 \\
+        F1-Maß & 1,000 & 0,899 & 0,889 & 0,819 \\
         Übersehene Katzen & 4,5\,\% & 6,5\,\% & 4,5\,\% & 6,5\,\% \\
-        Durchgelassene Beute & 10 von 10 & 8 von 10 & 0 von 10 & 2 von 10 \\
-        Entscheidungszeit (sauber) & 0,00\,s & 2,54\,s & 2,01\,s & 3,27\,s \\
+        Durchgelassene Beute & 0 von 10 & 2 von 10 & 10 von 10 & 8 von 10 \\
+        Entscheidungszeit (sauber) & 2,01\,s & 3,27\,s & 0,00\,s & 2,54\,s \\
         \bottomrule
     \end{tabular}
-    \caption{Vergleich des zweistufigen Systems (Detektion und Segmentierung) mit dem einstufigen Objektdetektor, ohne Zustandsautomat (Zeitfenster von einem Einzelbild, Schwellenwert 0,5) und mit Zustandsautomat (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3).}
+    \caption{Vergleich des zweistufigen Systems (Detektion und Segmentierung) mit dem einstufigen Objektdetektor, mit Zustandsautomat (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3) und ohne Zustandsautomat (Zeitfenster von einem Einzelbild, Schwellenwert 0,5). Ohne Zustandsautomat gibt das zweistufige System eine saubere Katze bereits im ersten Einzelbild frei (0,00~s).}
     \label{tab:ablation_1stage}
 \end{table}
 
-Das einstufige System übersieht mit 6,5\,\% mehr Katzen als der Gesichtsdetektor des zweistufigen Systems (4,5\,\%). Der deutlichste Unterschied zeigt sich beim Komfortfehler: Ohne Zustandsautomat ist die Klappe in 61,5\,\% der Einzelbilder mit sauberen Katzen gesperrt, mit Zustandsautomat in 24,6\,\%. Der einstufige Detektor ordnet saubere Katzen häufig der Klasse \glqq Katze mit Beute\grqq\ zu. Dadurch erreicht er ohne Zustandsautomat zwar einen geringeren Sicherheitsfehler als das zweistufige System, dies geht jedoch zulasten der sauberen Katzen. Mit Zustandsautomat lässt das einstufige System in zwei von zehn Videos Beute durch, das zweistufige in keinem. Der Sicherheitsfehler des einstufigen Systems liegt bei 8,5\,\%, jener des zweistufigen Systems bei 0,0\,\%. Das F1-Maß des zweistufigen Systems liegt mit 1,000 deutlich über jenem des einstufigen Systems (0,899). Zudem benötigt das einstufige System im Mittel 3,27~Sekunden bis zur Freigabe einer sauberen Katze und überschreitet damit die Karenzzeit von drei Sekunden.
+Das einstufige System übersieht mit 6,5\,\% mehr Katzen als der Gesichtsdetektor des zweistufigen Systems (4,5\,\%). Der deutlichste Unterschied zeigt sich beim Komfortfehler: Mit Zustandsautomat ist die Klappe beim einstufigen System in 24,6\,\% der Einzelbilder mit sauberen Katzen gesperrt, ohne Zustandsautomat in 61,5\,\%. Der einstufige Detektor ordnet saubere Katzen häufig der Klasse \glqq Katze mit Beute\grqq\ zu. Dadurch erreicht er ohne Zustandsautomat zwar einen geringeren Sicherheitsfehler als das zweistufige System, dies geht jedoch zulasten der sauberen Katzen. Mit Zustandsautomat lässt das einstufige System in zwei von zehn Videos Beute durch, das zweistufige in keinem. Der Sicherheitsfehler des zweistufigen Systems liegt bei 0,0\,\%, jener des einstufigen Systems bei 8,5\,\%. Das F1-Maß des zweistufigen Systems liegt mit 1,000 deutlich über jenem des einstufigen Systems (0,899). Zudem benötigt das einstufige System im Mittel 3,27~Sekunden bis zur Freigabe einer sauberen Katze und überschreitet damit die Karenzzeit von drei Sekunden.
 
 \subsection{Graustufen gegenüber Farbbildern}
+\label{sec:ablation_grau}
 Da die Kamera bei Dunkelheit auf Infrarot-Nachtsicht umschaltet, arbeitet das System durchgehend auf Graustufenbildern. In dieser Studie wird ein auf Graustufenbildern trainiertes System mit einem auf Farbbildern trainierten System verglichen, getrennt nach Tag- und Nachtaufnahmen.
 Beide Segmentierungsmodelle besitzen dieselbe Architektur (YOLO26n-seg) und werden mit denselben Trainingsdaten trainiert. Das Farbmodell erhält dabei die ursprünglichen Farbbilder, das Graustufenmodell die in Graustufen umgewandelten Bilder. Der Gesichtsdetektor und der Zustandsautomat (Zeitfenster von 30 Einzelbildern, Schwellenwert 0,3) bleiben in beiden Konfigurationen unverändert. Die Tagaufnahmen umfassen sechs, die Infrarot-Aufnahmen vier Videopaare. Tabelle~\ref{tab:ablation_gray} zeigt die Ergebnisse.
 
-\begin{table}[H]
+\begin{table}[htbp]
     \centering
     \small
     \begin{tabular}{lrrrrrr}
@@ -369,7 +404,7 @@ Beide Segmentierungsmodelle besitzen dieselbe Architektur (YOLO26n-seg) und werd
         Entscheidungszeit (Beute) & 0,42\,s & 0,38\,s & 0,00\,s & 1,00\,s & 0,25\,s & 0,63\,s \\
         \bottomrule
     \end{tabular}
-    \caption{Vergleich des Segmentierungsmodells für Graustufenbilder mit dem Segmentierungsmodell für Farbbilder, getrennt nach Tag- und Infrarot-Aufnahmen.}
+    \caption[Vergleich der Segmentierungsmodelle für Graustufen- und Farbbilder]{Vergleich des Segmentierungsmodells für Graustufenbilder mit dem Segmentierungsmodell für Farbbilder, getrennt nach Tag- und Infrarot-Aufnahmen.}
     \label{tab:ablation_gray}
 \end{table}
 

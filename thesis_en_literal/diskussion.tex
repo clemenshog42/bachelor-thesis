@@ -1,0 +1,39 @@
+\chapter{Discussion}
+\label{sec:diskussion}
+
+The test results presented in Chapter~\ref{sec:analysen} give a clear picture of the system's performance. This chapter interprets and critically assesses these results. It examines to what extent the research goals were achieved, where the system's limits lie and which features were decisive for its quality.
+
+\section{Answering the Central Research Question}
+The primary research question of this thesis was whether a processing pipeline of object detection, image segmentation, object tracking and temporal state modelling enables more robust prey detection than single-frame methods.
+
+The evaluation gives a clear answer. A frame-by-frame approach is highly error-prone when analysing video streams. Motion blur when the cat walks into the frame, partial occlusion of the prey by the paws, or rapid changes in lighting lead to considerable segmentation errors. Without the temporal aggregation in the state machine, the access control would constantly switch between ``locked'' and ``unlocked'' (flickering).
+
+Combining the \texttt{StateMachine} with ByteTrack considerably reduces this problem. Aggregating a history of frames over time produces a robust signal that effectively smooths out outliers. The ablation study in Section~\ref{sec:ablation_sm} shows that the system decides correctly even when individual frames are segmented incorrectly. The safety error drops from 12.6\,\% to 0.0\,\%, and the comfort error from 19.0\,\% to 0.0\,\%. On the test data, the state machine thus proves to be an essential component that is necessary for reliable real-world operation.
+
+\section{Assessment of the Architecture}
+The decision to split the problem between two separate neural networks (a YOLO detector for the face and a YOLO segmentation model for the prey) has proven advantageous.
+
+\subsection{Strengths of the Cascaded Pipeline}
+The usual approach in computer vision would be to train a single object detector to find the classes ``cat'' and ``prey'' directly in the full image. For a cat flap, however, this approach often fails. A mouse in a cat's mouth occupies only a tiny fraction of the pixels in the camera image and is largely occluded by the mouth and whiskers. Standard object detectors have great difficulty reliably placing a bounding box around such small, occluded objects \cite{tong2020small}.
+
+The cascaded approach chosen in this thesis avoids this problem \cite{baumann2020smartcatflap, zhang2014partbased}. The first detector only has to find the comparatively large and distinctive cat face -- a relatively simple task for modern architectures such as YOLO26, which is reflected in its high detection stability. Cropping this region then focuses the attention of the downstream segmentation model exclusively on the relevant area. The segmentation model does not have to search for a small mouse somewhere in the garden; it only analyses the pixels directly around the cat's mouth. This is confirmed by the ablation study in Section~\ref{sec:ablation_1stage}: the single-stage detector locks out clean cats in 24.6\,\% of the frames, the two-stage system in none. In addition, the single-stage detector lets prey through in two videos.
+
+\subsection{The Role of the Asymmetric Border Extension}
+Since the annotations of the detector's dataset (``Cat Dataset'' by Crawford \cite{kaggle2024cat}) do not include the lower part of the mouth, the bounding box must be extended downwards proportionally for training and inference. Since prey hangs down from the mouth, most of it lies outside the original box. The box is therefore extended downwards by 106\,\% of the face height and by 56\,\% of the face width on each side, and reduced at the top by 47\,\%, as described in Section~\ref{sec:bildausschnitt}. The importance of these values became apparent when switching to the grayscale detector: its bounding boxes are taller, so with the original values the crop became considerably larger than the training images, and the segmentation model missed the prey more often.
+
+\section{Weaknesses, Limitations and Sources of Error}
+The analysis reveals the limitations of the current system, which point to opportunities for future improvement:
+
+\begin{enumerate}
+    \item \textbf{Loss of depth information:} Since the camera captures 2D images, it cannot tell how far away an object below the cat's mouth is. As a result, the model cannot reliably distinguish between background and prey.
+    \item \textbf{Very fast movement:} If a cat rushes through the flap, there is very little time to reach a clear decision. At approx.\ 8 FPS, the system only has a handful of frames to analyse. Since the state machine collects 30 frames (3.75 seconds) before it lets a cat in, the cat must be in the frame for at least that long. In this scenario, the \texttt{StateMachine} cannot fully exploit its strength (temporal smoothing), and the cat has to wait until the state machine reaches a clear decision.
+    \item \textbf{Large distance:} If the cat is still far away from the camera, the prey in the crop is too small to be detected by the segmentation model. With a time window of 20 frames, this led to a brief unlock in one video before the prey was detected. Here it is essential to collect data from real operation in which the model was uncertain, so that exactly these cases can be trained better.
+    \item \textbf{Loss of the cat face:} If the cat walks directly underneath the camera or turns its head away, the segmentation model no longer detects prey. If the crop extends beyond the image border in these frames, they are not added to the history. If, however, the cat is positioned so that the crop stays inside the frame while the prey is still occluded, the cat counts as clean once the time window has elapsed. A possible solution would be to keep a cat with prey locked out even after the time window has elapsed until the cat has left the frame.
+\end{enumerate}
+
+\section{Local Data Processing}
+Another goal of this thesis was a resource-efficient design, so that inference can run locally on a single-board computer. This led to the choice of a lightweight architecture (YOLO26n) and optimised formats (TensorFlow Lite). The resulting loss in accuracy is justified by the achieved speed (approx.\ 8 FPS).
+
+This approach shows that a complex task can be solved on resource-constrained hardware with a carefully chosen architecture, without compromising robustness too much. It avoids offloading computations to external data centres. This saves money and makes the solution more reliable, since no internet connection is required.
+
+In conclusion, the architecture largely fulfils its purpose. The remaining false alarms mainly reveal the limits of the small segmentation dataset. The mechanism described in Chapter~\ref{sec:implementierung}, which stores images in which the model was uncertain, can be used to fill exactly these gaps in the dataset. In this way, the model can be improved continuously.

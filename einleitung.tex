@@ -1,11 +1,11 @@
 \chapter{Einleitung}
 \label{sec:einleitung}
 
-Freigänger-Katzen bringen von Zeit zu Zeit Beutetiere, wie z.b. Mäuse oder Vögel, mit ins Haus, was für den Besitzer sehr unangenehm sein kann. Diese Beutetiere sind auf Kameraaufnahmen oft schwer erkennbar, da sie klein sind oder verdeckt werden. Wenn man versucht, dieses Problem mit reiner Objekterkennung zu lösen, erweisen sich reine Einzelbilder oft als fehleranfällig \cite{jiao2022video}. Bewegungsunschärfe oder Verdeckungen führen dazu, dass die Beute nicht mit der benötigten Genauigkeit erkannt werden kann. Eine Momentaufnahme ist hier nicht ausreichend, weshalb eine Analyse über mehrere Einzelbilder erforderlich ist.
+Freigänger-Katzen bringen von Zeit zu Zeit Beutetiere, wie z.\,B. Mäuse oder Vögel, mit ins Haus, was für die Besitzer*innen sehr unangenehm sein kann. Herkömmliche Mikrochip-Katzenklappen unterscheiden lediglich zwischen bekannten und fremden Tieren und können eine Katze mit Beute daher nicht aufhalten \cite{surepetcare_microchip}. Für eine automatische Zugangskontrolle muss die Beute somit im Kamerabild selbst erkannt werden. Diese Beutetiere sind auf Kameraaufnahmen oft schwer erkennbar, da sie klein sind oder verdeckt werden. Wenn man versucht, dieses Problem mit reiner Objekterkennung zu lösen, erweisen sich reine Einzelbilder oft als fehleranfällig \cite{jiao2022video}. Bewegungsunschärfe oder Verdeckungen führen dazu, dass die Beute nicht mit der benötigten Genauigkeit erkannt werden kann. Eine Momentaufnahme ist hier nicht ausreichend, weshalb eine Analyse über mehrere Einzelbilder erforderlich ist.
 
-Diese Bachelorarbeit beschäftigt sich mit der durch künstliche Intelligenz gestützter Erkennung von Beutetieren im Maul einer Katze. Das Ziel dieses Projektes ist es, eine Alternative zu den herrkömlichen Katzenklappen zu bieten und dem Katzenbesitzer das lästige fangen von Beute im Wohnraum zu ersparen.
+Diese Bachelorarbeit beschäftigt sich mit der durch künstliche Intelligenz gestützten Erkennung von Beutetieren im Maul einer Katze. Das Ziel dieser Arbeit ist es, eine Alternative zu den herkömmlichen Katzenklappen zu bieten und den Katzenbesitzer*innen das lästige Fangen von Beute im Wohnraum zu ersparen.
 
-Da die Bilderkennung unter anderem das Herzstück dieses Projektes ist, habe ich mich intensiv mit verschiedenen Algorithmen beschäftigt. Im ersten Schritt wird das Objektdetektionsmodell YOLO26 \cite{jocher2024yolo} eingesetzt. YOLO26 erreicht eine hohe Genauigkeit während es auch auf Endgeräten echtzeitfähig bleibt. Anschließend kommt der ByteTrack \cite{zhang2022bytetrack} Algorithmus zum Einsatz. Dieser Algorithmus verfolgt die erkannten Begrenzungsrahmen über die Zeit und sorgt dafür, dass das System die Katze auch bei kurzzeitigen Verdeckungen nicht aus den Augen verliert. ByteTrack sorgt auch dafür, dass jede Katze eindeutig ist sollten sich mehrere Katzen auf dem Videoeinzelbild befinden. Die erkannten Bereiche werden anschließend durch eine weitere künstliche Intelligenz (YOLO-Segmentierung) ausgewertet, welche die Beute im Bild segmentiert und daraus einen Konfidenzwert für Beute liefert. Um die Zuverlässigkeit zu erhöhen und Fehlalarme zu vermeiden, trifft man nicht für jedes Videoeinzelbild eine Entscheidung sondern sammelt Daten über mehrere Videoeinzelbilder hinweg und trifft für diese Daten als gesamtes eine Entscheidung. Dafür wurde ein eigener Zustandsautomat (State Machine) eingebunden. Dieser wertet die Historie der Bilder über ein gleitendes Zeitfenster aus und trifft dann eine Entscheidung, ob die Katze beute im Mund trägt oder nicht. In dieser Arbeit wird evaluiert, inwiefern diese Kombination aus Objekterkennung, Segmentierung, Objektverfolgung und Zustandsautomaten eine bessere Lösung ist als die reine Bewertung durch Einzelbilder.
+Bestehende Ansätze bewerten meist einzelne Bilder oder fassen die Ergebnisse nur für eine einzige Katze zusammen (Kapitel~\ref{sec:verwandte_arbeiten}). Der Lösungsansatz dieser Arbeit teilt die Aufgabe daher in mehrere Stufen. Im ersten Schritt lokalisiert ein Objektdetektor das Gesicht jeder Katze. Anschließend ordnet eine Objektverfolgung die Erkennungen über die Zeit einzelnen Katzen zu, sodass auch bei mehreren Katzen im Bild jede Katze eindeutig bleibt. Die erkannten Bereiche werden anschließend durch ein Segmentierungsmodell gezielt auf Beute untersucht. Um die Zuverlässigkeit zu erhöhen und Fehlalarme zu vermeiden, wird nicht für jedes Videoeinzelbild eine Entscheidung getroffen, sondern es werden Daten über mehrere Videoeinzelbilder hinweg gesammelt und für diese Daten als Gesamtes eine Entscheidung getroffen. Dafür wird ein Zustandsautomat eingesetzt. In dieser Arbeit wird evaluiert, inwiefern diese Kombination aus Objekterkennung, Segmentierung, Objektverfolgung und Zustandsautomaten eine bessere Lösung ist als die reine Bewertung durch Einzelbilder.
 
 \section{Forschungsfrage und Hypothesen}
 \label{sec:forschungsfrage}
@@ -18,9 +18,9 @@ Aus der beschriebenen Problemstellung ergibt sich die zentrale Forschungsfrage d
 Zur Beantwortung werden folgende Hypothesen aufgestellt und in Ablationsstudien überprüft:
 
 \begin{itemize}
-	\item[\textbf{H1:}] Die zeitliche Zusammenfassung der Ergebnisse durch einen Zustandsautomaten senkt sowohl die Sicherheitsfehler als auch die Komfortfehler gegenüber einer Entscheidung auf Basis einzelner Bilder.
-	\item[\textbf{H2:}] Eine zweistufige Verarbeitungskette aus Gesichtsdetektion und Beutesegmentierung trifft weniger Fehlentscheidungen als ein einstufiger Objektdetektor, der direkt zwischen Katzen mit und ohne Beute unterscheidet.
-	\item[\textbf{H3:}] Ein auf Graustufenbildern trainiertes Segmentierungsmodell erkennt Beute bei Infrarot-Aufnahmen zuverlässiger als ein auf Farbbildern trainiertes Modell.
+	\item[\emph{H1:}] Die zeitliche Zusammenfassung der Ergebnisse durch einen Zustandsautomaten senkt sowohl die Sicherheitsfehler als auch die Komfortfehler gegenüber einer Entscheidung auf Basis einzelner Bilder.
+	\item[\emph{H2:}] Eine zweistufige Verarbeitungskette aus Gesichtsdetektion und Beutesegmentierung trifft weniger Fehlentscheidungen als ein einstufiger Objektdetektor, der direkt zwischen Katzen mit und ohne Beute unterscheidet.
+	\item[\emph{H3:}] Ein auf Graustufenbildern trainiertes Segmentierungsmodell erkennt Beute bei Infrarot-Aufnahmen zuverlässiger als ein auf Farbbildern trainiertes Modell.
 \end{itemize}
 
 \section{Anforderungen}
@@ -30,7 +30,7 @@ An das System werden folgende Anforderungen gestellt:
 \begin{itemize}
 	\item \emph{Sicherheit}: Eine Katze mit Beute darf den Wohnraum nicht betreten.
 	\item \emph{Komfort}: Eine saubere Katze darf nicht dauerhaft ausgesperrt werden und soll innerhalb von drei Sekunden Zugang erhalten.
-	\item \emph{Tag- und Nachtbetrieb}: Das System muss sowohl bei Tageslicht als auch bei Infrarot-Nachtsicht funktionieren.
+	\item \emph{Tag- und Nachtbetrieb}: Das System muss sowohl bei Tageslicht als auch bei Infrarot-\hspace{0pt}Nachtsicht funktionieren.
 	\item \emph{Mehrere Katzen}: Befinden sich mehrere Katzen im Bild, muss jede Katze einzeln bewertet werden.
 	\item \emph{Lokale Verarbeitung}: Die gesamte Verarbeitung erfolgt ohne Internetverbindung auf kostengünstiger Hardware (Raspberry Pi~5) in Echtzeit.
 \end{itemize}

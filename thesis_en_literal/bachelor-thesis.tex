@@ -1,0 +1,50 @@
+% !TeX encoding = utf8
+% !TeX program = pdflatex
+% !TeX spellcheck = en_US
+% !BIB program = biber
+
+\RequirePackage[utf8]{inputenc}
+\RequirePackage{hgbpdfa}
+
+\documentclass[type=bachelor,degree=engineering,theme=default,language=english,titlelanguage=english,smartquotes=true]{hgbthesis}
+
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{images/}}
+\bibliography{literatur} % BibLaTeX literature file
+
+\begin{document}
+
+\title{Temporally Robust Detection and State Modelling of Cats and Prey Animals by means of Deep Learning}
+\author{Clemens Höglinger}
+\programname{Software Engineering}
+\placeofstudy{Hagenberg}
+\dateofsubmission{2026}{08}{20}
+\advisor{Dr. Gerald Adam Zwettler}
+
+\frontmatter
+\maketitle
+\include{front/ki-dokumentation}
+\tableofcontents
+
+\include{front/abstract}
+\include{front/kurzfassung}
+
+\mainmatter
+
+\include{einleitung}
+\include{grundlagen}
+\include{verwandte_arbeiten}
+\include{material}
+\include{methodik}
+\include{implementierung}
+\include{analysen}
+\include{diskussion}
+\include{zusammenfassung}
+
+\backmatter
+
+\MakeBibliography
+
+\end{document}

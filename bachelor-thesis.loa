@@ -1,0 +1,5 @@
+\contentsline {algorithm}{\numberline {5.1}{\ignorespaces Begrenzungsrahmen eines Katzengesichts aus den Landmarken des Cat Dataset.}}{19}{algorithm.5.1}%
+\contentsline {algorithm}{\numberline {5.2}{\ignorespaces Automatisierte Generierung der Trainingsbilder mit Beute.}}{20}{algorithm.5.2}%
+\contentsline {algorithm}{\numberline {5.3}{\ignorespaces Erzeugung des Bildausschnitts für das Segmentierungsmodell.}}{21}{algorithm.5.3}%
+\contentsline {algorithm}{\numberline {5.4}{\ignorespaces Aktualisierung des Zustands einer verfolgten Katze $k$ in Einzelbild $t$.}}{23}{algorithm.5.4}%
+\contentsline {algorithm}{\numberline {5.5}{\ignorespaces Entscheidung über die Klappe in Einzelbild $t$ zum Zeitpunkt $T$.}}{25}{algorithm.5.5}%

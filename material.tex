@@ -1,22 +1,145 @@
 \chapter{Material und Versuchsgrundlage}
 \label{sec:material}
 
-In diesem Kapitel werden die konkreten Ressourcen und Technologien erläutert, welche für das Training der Modelle und die Evaluation der Verarbeitungskette verwendet wurden.
+In diesem Kapitel werden die konkreten Ressourcen erläutert, welche für das Training der Modelle und die Evaluation der Verarbeitungskette zur Erkennung von Beute im Maul einer Katze verwendet wurden. Dazu zählen die Bilddaten für Training, Validierung und Test, der Versuchsaufbau an der Katzenklappe sowie die Hardware- und Softwareumgebung.
 
 \section{Datensätze}
-Für die Objekterkennung und Bildsegmentierung wurden unterschiedliche Datensätze benötigt, da beide ein spezifisches Problem lösen.
+\label{sec:datensaetze}
+Für die Objekterkennung und Bildsegmentierung wurden unterschiedliche Datensätze benötigt, da beide ein spezifisches Problem lösen. Für die Evaluation des Gesamtsystems kommt ein dritter, eigener Testdatensatz hinzu. Tabelle~\ref{tab:datensaetze} gibt einen Überblick über die Aufteilung der Daten.
 
-\textbf{Datensatz für die Objekterkennung (Katzengesichter):} \\
-Für das Training der Objekterkennung mit YOLO26 wurde ein öffentlicher Kaggle-Datensatz verwendet (\glqq Cat Dataset\grqq\ von Crawford \cite{kaggle2024cat}). In diesem Datensatz ist bereits für jede Katze gekennzeichnet wo sich dessen Gesicht im Bild befindet, außerdem enthält er eine große Variation an Katzen in verschiedensten Lichtverhältnissen, Posen und Hintergründen. Die Daten mussten nur noch leicht umgeändert werden damit sie für das YOLO-Training geeignet waren.
+\begin{table}[htbp]
+	\centering
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabular}{lllrrr}
+		\toprule
+		Datensatz & Herkunft & Verwendung & Training & Validierung & Test \\
+		\midrule
+		Katzengesichter & Cat Dataset \cite{kaggle2024cat} & Detektor & 8.385 & 1.665 & -- \\
+		Beute & generiert (Gemini) & Segmentierung & 406 & 51 & 50 \\
+		Testvideos & generiert (Veo) & Gesamtsystem & -- & -- & 20 Videos \\
+		\bottomrule
+	\end{tabular}
+	\caption{Aufteilung der verwendeten Datensätze in Bilder je Teilmenge.}
+	\label{tab:datensaetze}
+\end{table}
 
-\textbf{Datensatz für die Segmentierung (Beutetiere):} \\
-Im Gegensatz zur Objekterkennung wo es bereits einen fertigen Datensatz gab, fand ich zu diesem Problem kaum Daten. Entweder waren Datensätze quantitativ oder qualitativ zu niederwertig. Um dieses Problem zu lösen wurden die Trainingsdaten mit hilfe von KI-generiert. Dadurch konnten gezielt verschiedene Szenarien, sprich unterschiedliche Beutetiere und Posen, erzeugt werden. Anschließend wurden die Beutetiere mithilfe der KI-gestützten Annotation von Roboflow \cite{roboflow2025} als Segmentierungsmasken annotiert und händisch überprüft. Durch diese Art und Weise konnte das YOLO26 Modell mit ausreichender Genauigkeit trainiert werden.
+\subsection{Datensatz für den Gesichtsdetektor}
+\label{sec:daten_gesicht}
+Für das Training der Objekterkennung mit YOLO26 wurde ein öffentlicher Kaggle-Datensatz verwendet (\glqq Cat Dataset\grqq\ von Crawford \cite{kaggle2024cat}). Er umfasst über 9.000 Bilder von Katzen und geht auf den CAT-Datensatz von Zhang, Sun und Tang zurück \cite{zhang2008cathead}. In diesem Datensatz ist bereits für jede Katze gekennzeichnet, wo sich deren Gesicht im Bild befindet, außerdem enthält er eine große Variation an Katzen in verschiedensten Lichtverhältnissen, Posen und Hintergründen. Die Annotationen bestehen aus neun Landmarken je Katze (zwei Augen, Mund und je drei Punkte pro Ohr) \cite{kaggle2024cat}. Die Daten mussten nur noch in Begrenzungsrahmen umgewandelt werden (Algorithmus~\ref{alg:landmarks}), damit sie für das YOLO-Training geeignet waren.
+
+Die Bilder wurden mit einem festen Startwert für den Zufallsgenerator zufällig in Trainings- und Validierungsdaten aufgeteilt. Für das Training wurden 8.385 Bilder verwendet, für die Validierung 1.665 Bilder mit insgesamt 1.677 Katzengesichtern. Eine eigene Testmenge aus Einzelbildern wird nicht verwendet, da der Detektor als Teil des Gesamtsystems auf den Testvideos (Abschnitt~\ref{sec:testdaten}) bewertet wird. Alle Bilder wurden vor dem Training in einkanalige Graustufenbilder umgewandelt (Abschnitt~\ref{sec:vorverarbeitung}).
+
+\subsection{Datensatz für die Beutesegmentierung}
+\label{sec:daten_beute}
+Im Gegensatz zur Objekterkennung, für die bereits ein fertiger Datensatz existierte, sind für dieses Problem kaum Daten verfügbar. Die vorhandenen Datensätze sind entweder quantitativ oder qualitativ zu niederwertig. Um dieses Problem zu lösen, wurden die Trainingsdaten mithilfe von KI generiert (Abschnitt~\ref{sec:generierung}). Dadurch konnten gezielt verschiedene Szenarien, sprich unterschiedliche Beutetiere und Posen, erzeugt werden. Anschließend wurden die Beutetiere mithilfe der KI-gestützten Annotation von Roboflow \cite{roboflow2025} als Segmentierungsmasken annotiert und händisch überprüft.
+
+Der annotierte Datensatz umfasst 507 Bilder von Katzen mit Beute. Die Bilder decken die Beutetiere Maus, Wühlmaus, Ratte und Vogel ab, verschiedene Fellfarben und Rassen sowie Umgebungen wie Garten, Wiese, Terrasse und Regen. Der Datensatz wurde zufällig im Verhältnis 80\,:\,10\,:\,10 in 406 Trainings-, 51 Validierungs- und 50 Testbilder aufgeteilt. Als Negativbeispiele dienen zusätzlich 300 Bildausschnitte von Katzen ohne Beute aus dem Cat Dataset \cite{kaggle2024cat}, die zufällig ausgewählt und ohne Annotation zu rund 80\,\% den Trainings- und zu rund 20\,\% den Validierungsdaten hinzugefügt werden. Die Bewertung des Gesamtsystems erfolgt unabhängig davon auf den Testvideos aus Abschnitt~\ref{sec:testdaten}.
+
+Abbildung~\ref{fig:beispiele_datensatz} zeigt zufällig ausgewählte Beispiele der generierten Bilder in Graustufen. Tabelle~\ref{tab:bildstatistik} stellt Kennzahlen einer Stichprobe von 53 generierten Bildern jenen der Testvideos gegenüber. Die Helligkeit ist der mittlere Grauwert eines Bildes, der Kontrast die Standardabweichung der Grauwerte (RMS-Kontrast), jeweils auf einer Skala von 0 bis 255. Die meisten generierten Bilder besitzen eine Auflösung von $2816 \times 1536$ Pixeln (46 von 53), die übrigen $2752 \times 1536$ bzw.\ $1024 \times 1024$ Pixel. Sie zeigen die Katze überwiegend von der Seite und die Beute meist groß und gut sichtbar, während die Kamera an der Katzenklappe die Katze frontal erfasst.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{lrrr}
+		\toprule
+		Bilddaten & Anzahl & Helligkeit & Kontrast \\
+		\midrule
+		Generierte Trainingsbilder (Stichprobe) & 53 & $94{,}2 \pm 39{,}3$ & $53{,}7 \pm 12{,}7$ \\
+		Testvideos Tag und bewölkt & 10 & 115--143 & 56--69 \\
+		Testvideos Dämmerung & 2 & 89--90 & 45--46 \\
+		Testvideos Infrarot & 8 & 63--87 & 61--70 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Helligkeit und RMS-Kontrast der Graustufenbilder. Trainingsbilder: Mittelwert $\pm$ Standardabweichung über die Bilder, Testvideos: Spannweite der Mittelwerte je Video.}
+	\label{tab:bildstatistik}
+\end{table}
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/beispiele_datensatz.png}
+	\caption{Zufällig ausgewählte, mit Gemini generierte Trainingsbilder von Katzen mit Beute in Graustufen.}
+	\label{fig:beispiele_datensatz}
+\end{figure}
+
+\subsection{Testdaten}
+\label{sec:testdaten}
+Für die Evaluation des Gesamtsystems wird ein eigener Testdatensatz aus KI-\hspace{0pt}generierten Videosequenzen erstellt, da keine realen Aufnahmen von Katzen mit Beute an einer Katzenklappe in ausreichender Zahl vorliegen. Die Testbasis bilden zehn Videopaare, die mit dem Videomodell Veo über Gemini \cite{geminiteam2023gemini} erzeugt werden. Jedes Video zeigt die Perspektive einer fest montierten Kamera unmittelbar über der Katzenklappe, auf die sich eine oder zwei Katzen zubewegen. Ein Videopaar besteht aus einer Sequenz, in der eine Katze ein Beutetier im Maul trägt, und einem Gegenstück mit identischer Szene und möglichst identischem Bewegungsablauf, in dem keine Katze Beute trägt. Dadurch unterscheiden sich die beiden Videos eines Paares ausschließlich im Vorhandensein der Beute.
+
+Die Videopaare decken unterschiedliche Fellfarben, Beutetiere (Maus, Vogel, Ratte und Wühlmaus), Lichtverhältnisse (Tag, Dämmerung und Infrarot-Nachtsicht) sowie Szenen mit zwei Katzen ab (Tabelle~\ref{tab:testvideos}). Die Videos besitzen eine Auflösung von $1280 \times 720$ Pixeln und eine Länge von zehn Sekunden bei 24 Bildern pro Sekunde. Da das System auf dem Raspberry Pi~5 rund 8 Bilder pro Sekunde verarbeitet, werden die Videos für die Evaluation auf 8 Bilder pro Sekunde ausgedünnt, also 80 Einzelbilder pro Video. Dadurch entsprechen die gemessenen Entscheidungszeiten dem realen Betrieb. Die Testvideos werden weder für das Training noch für die Validierung der Modelle verwendet. Abbildung~\ref{fig:beispiele_testvideos} zeigt Einzelbilder aus vier Videopaaren.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{rlllr}
+		\toprule
+		Paar & Fellfarbe & Beutetier & Licht & Katzen \\
+		\midrule
+		1 & orange getigert & Maus & Tag & 1 \\
+		2 & schwarz & Maus & Tag & 1 \\
+		3 & weiß & Vogel & Tag & 1 \\
+		4 & braun getigert & Ratte & bewölkt & 1 \\
+		5 & dreifarbig & Wühlmaus & Dämmerung & 1 \\
+		6 & schwarz & Vogel & Infrarot & 1 \\
+		7 & orange & Maus & Infrarot & 1 \\
+		8 & grau & Ratte & Infrarot & 1 \\
+		9 & orange und schwarz & Maus & Tag & 2 \\
+		10 & getigert und weiß & Vogel & Infrarot & 2 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Videopaare des Testdatensatzes. In den Paaren mit zwei Katzen trägt jeweils nur die erstgenannte Katze Beute.}
+	\label{tab:testvideos}
+\end{table}
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=\textwidth]{images/beispiele_testvideos.png}
+	\caption{Einzelbilder aus vier Videopaaren des Testdatensatzes in Graustufen. Oben: Video mit Beute, unten: das jeweilige Gegenstück ohne Beute.}
+	\label{fig:beispiele_testvideos}
+\end{figure}
+
+Für jedes Video wird eine Referenzannotation erstellt. Sie legt für jede Katze die Zeitintervalle fest, in denen die Katze im Bild sichtbar ist, in denen ihr Gesicht erkennbar ist und in denen sie Beute trägt. Aus diesen Intervallen ergibt sich für jedes Einzelbild der korrekte Zustand der Katzenklappe: Befindet sich mindestens eine Katze mit Beute im Bild, muss die Klappe gesperrt sein, andernfalls darf sie geöffnet werden.
+
+\section{Versuchsaufbau}
+\label{sec:versuchsaufbau}
+Die Kamera ist in etwa 40\,cm Höhe unmittelbar über der Katzenklappe an der Innenseite der Tür montiert und blickt nach außen auf den Bereich vor der Klappe (Abbildung~\ref{fig:aufbau}). Eine Katze, die sich der Klappe nähert, läuft dadurch frontal auf die Kamera zu, sodass ihr Gesicht und eine im Maul getragene Beute gut sichtbar sind. Die Testvideos (Abschnitt~\ref{sec:testdaten}) wurden mit genau dieser Perspektive erzeugt.
+
+Verwendet wird ein Kameramodul mit dem Bildsensor OV5647, einem Weitwinkelobjektiv mit einem Sichtfeld von 130° und Infrarot-LEDs, die den Bereich vor der Klappe bei Dunkelheit ausleuchten. Der Sensor wird im Modus mit $1296 \times 972$ Pixeln (zusammengefasste $2 \times 2$-Pixel) über die gesamte Sensorfläche ausgelesen und auf $640 \times 480$ Pixel skaliert, sodass kein digitaler Zoom das Sichtfeld verkleinert.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{tikzpicture}[>={Stealth}, font=\small]
+		% Boden und Tür
+		\draw[thick] (-1,0) -- (9,0);
+		\fill[gray!20] (0,0) rectangle (0.3,5);
+		\draw[thick] (0,0) rectangle (0.3,5);
+		\node[rotate=90] at (-0.4,3.6) {Tür (Innenseite)};
+		% Klappe
+		\draw[very thick] (0.3,0.4) -- (0.3,1.6);
+		\node[left] at (-0.05,1.0) {Klappe};
+		% Kamera
+		\fill (0.3,2.0) rectangle (0.7,2.3);
+		\node[above right] at (0.6,2.3) {Kamera};
+		% Sichtkegel
+		\fill[gray!15] (0.7,2.15) -- (8.5,3.5) -- (8.5,0) -- (3.0,0) -- cycle;
+		\draw[dashed] (0.7,2.15) -- (8.5,3.5);
+		\draw[dashed] (0.7,2.15) -- (3.0,0);
+		\draw[<->] (1.0,0) -- node[right, fill=white, inner sep=1pt] {ca.\ 40\,cm} (1.0,2.0);
+		% Katze (schematisch)
+		\draw[thick] (5.2,0) -- (5.2,0.5) -- (6.6,0.5) -- (6.6,0);
+		\draw[thick] (5.2,0.5) -- (4.9,1.0) -- (4.6,1.0) -- (4.6,0.6) -- (5.2,0.5);
+		\node[above] at (5.9,0.55) {Katze};
+		\draw[->] (4.4,0.3) -- (3.4,0.3);
+		\node[below] at (6.2,3.4) {Sichtfeld};
+	\end{tikzpicture}
+	\caption{Schematischer Versuchsaufbau: Die Kamera ist über der Katzenklappe montiert und erfasst den Bereich, aus dem sich die Katze nähert (nicht maßstabsgetreu).}
+	\label{fig:aufbau}
+\end{figure}
 
 \section{Hardware und Softwareumgebung}
-Das Training der Modelle benötigt im Vergleich zur reinen Verwendung sehr ressourcenintensiv, daher habe ich das Training ausgelagert um schnell an Ergebnisse zu kommen.
+\label{sec:hardware}
+Das Training der Modelle ist im Vergleich zur reinen Verwendung sehr ressourcenintensiv, daher wurde das Training auf eine externe Plattform ausgelagert.
 
-\textbf{Hardware-Setup:} \\
-Das Training der Modell wurde auf der Plattform Kaggle durchgeführt, diese stellt eine ausreichend starke GPU zur Verfügung welche für das Training unerlässlich war. Die späteren Tests wurden zuerst auf meiner lokalen Systemarchitektur und anschließend noch auf einem Einplatinencomputer, in diesem Fall auf dem Raspberry Pi 5, getestet.
+\emph{Hardware:} Das Training der Modelle wurde auf der Plattform Kaggle durchgeführt, diese stellt einen Grafikprozessor (NVIDIA Tesla T4 mit 15\,GB Speicher) zur Verfügung, welcher für das Training unerlässlich war. Die späteren Tests wurden zuerst auf einem lokalen Rechner und anschließend auf einem Einplatinencomputer, in diesem Fall auf dem Raspberry Pi~5, durchgeführt.
 
-\textbf{Softwareumgebung:} \\
-Die Implementierung des Systems erfolgte mit Hilfe der Programmiersprache Python \cite{van1995python}. Für Detektor und Segmentierungsmodell wurde das \texttt{ultralytics}-Paket verwendet. Bilderverarbeitungsoperationen wie z.b. Extrahieren von Bildausschnitten, wurden mit OpenCV \cite{bradski2000opencv} realisiert. Die Annotation und Verwaltung des Segmentierungsdatensatzes erfolgte mit der Plattform Roboflow \cite{roboflow2025}, von der der Datensatz direkt im YOLO-Format für das Training exportiert wurde. Für die optimale Inferrenzgeschwindigkeit wurden die Modelle in das TensorFlow Lite \cite{abadi2016tensorflow} Format exportiert, da diese extra für ARM \cite{arm2026architecture} Architekturen optimiert sind, welche von unserem Einplatinencomputer verwendet wird.
+\emph{Software:} Die Implementierung erfolgte in Python \cite{van1995python} (Version 3.12) mit PyTorch und dem \texttt{ultralytics}-Paket \cite{jocher2024yolo} (Version 8.4) für Training und Inferenz der YOLO-Modelle, OpenCV \cite{bradski2000opencv} für die Bildverarbeitung sowie TensorFlow Lite \cite{abadi2016tensorflow} für die Ausführung auf dem Raspberry Pi. Details zur Umsetzung folgen in Kapitel~\ref{sec:implementierung}.

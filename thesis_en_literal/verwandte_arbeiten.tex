@@ -1,0 +1,52 @@
+\chapter{Related Work}
+\label{sec:verwandte_arbeiten}
+
+The idea of preventing cats with prey from entering the house with the help of a camera has already been taken up in several projects and products. This chapter presents the known approaches and delimits the present thesis from them. A distinction is thereby made between scientifically documented works, DIY projects and commercial products.
+
+\section{Cat Prey Analyzer}
+\label{sec:rw_baumann}
+The work closest to this thesis is the semester thesis of Baumann and Ganz at ETH Zurich \cite{baumann2020smartcatflap}. The resulting system \emph{Cat Prey Analyzer} runs on a Raspberry Pi~4 with infrared camera and uses a cascade of three stages \cite{baumann2020smartcatflap, raspberrypi2020prey}:
+
+\begin{enumerate}
+	\item An object detector (MobileNetV2) pre-trained on the COCO dataset \cite{lin2014coco} detects whether a cat is located in the image.
+	\item A combination of classic methods (Haar cascades) and a specially trained convolutional network localises the snout of the cat.
+	\item A classifier on the basis of the VGG16 architecture assigns the crop of the snout to the classes ``prey'' and ``no prey''.
+\end{enumerate}
+
+There too the results of the single frames are temporally aggregated. Each single frame changes a cumulative score: A classification result below 0.5 increases it, a result above 0.5 decreases it. Only when the score reaches a threshold of 2.93 does the cat count as clean. As in the present thesis, the cat must therefore prove that it carries no prey \cite{baumann2020smartcatflap}.
+
+The training data originate from the internet and from an own network of cameras, with which real recordings were collected. The dataset comprises around 150 images of snouts with prey. Since a cat brings prey home on only about 3\,\% of its returns, the dataset is highly imbalanced. On 57 real events with around 855 single frames the system achieves a true positive rate of about 93\,\% at a false positive rate of about 28\,\%. The processing achieves about one image per second \cite{baumann2020smartcatflap, raspberrypi2020prey}.
+
+\section{DIY Projects}
+\label{sec:rw_diy}
+Besides the Cat Prey Analyzer further DIY projects exist, which however were not scientifically evaluated.
+
+In 2019, Hamm presented a cat door that uses an AWS DeepLens camera and a model trained in Amazon SageMaker to detect whether the cat is carrying prey. For this, over 23,000 images of the developer's own cat were annotated by hand. If the system detects prey, the door is locked. According to the developer, the cat is wrongly locked out in about 1\,\% of the cases \cite{hamm2019critterblock}.
+
+Mutel describes a system on the basis of a Raspberry Pi~5 with infrared camera \cite{mutel2025catflap}. A YOLO11n model detects the cat, the crop is subsequently sent to a paid cloud service for prey detection. The system locks an existing microchip cat flap by using an additional RFID module to interfere with reading the chip. A temporal aggregation of multiple single frames does not take place, merely almost identical crops are skipped. Quantitative results are not reported.
+
+\section{Commercial Products}
+\label{sec:rw_produkte}
+Meanwhile commercial cat flaps with prey detection are also available:
+
+\begin{itemize}
+	\item \emph{Flappie} of Flappie Technologies AG from Switzerland uses an infrared camera with infrared illumination and a motion detector. An algorithm examines the face of the cat for prey. The manufacturer states an accuracy of over 90\,\% \cite{flappie2024}.
+	\item \emph{OnlyCat} is a cat flap with camera that detects prey and locks the flap in this case \cite{onlycat2026}.
+	\item \emph{ZeroMOUSE} of Mousebouncer GmbH is a retrofit sensor for existing microchip cat flaps with camera and night vision. If the sensor detects prey, it locks the flap. The manufacturer states an accuracy of over 99\,\% \cite{zeromouse2026}.
+\end{itemize}
+
+None of the manufacturers publishes the used method, the training data or a traceable evaluation. The stated accuracies can therefore be compared neither with each other nor with the results of this thesis.
+
+\section{Delimitation of this Thesis}
+\label{sec:rw_abgrenzung}
+The present thesis takes up the basic idea of the Cat Prey Analyzer, to specifically examine a crop around the head of the cat for prey and to aggregate the results over multiple single frames. It stands out from it in the following points:
+
+\begin{enumerate}
+	\item \emph{Modern models}: Instead of MobileNetV2, Haar cascades and VGG16, current YOLO26 models come into use. A fine-tuned YOLO26n detector directly localises the face of the cat, a segmentation model on the basis of YOLO26n examines the crop for prey.
+	\item \emph{Multiple cats}: Through the object tracking with ByteTrack each cat has its own history. Thereby scenes with multiple cats at the same time can also be evaluated.
+	\item \emph{Systematic evaluation}: The contribution of the individual components is investigated in ablation studies with frame-wise metrics.
+	\item \emph{Night operation}: The entire system works on grayscale images, so that day and infrared recordings are processed with the same models.
+	\item \emph{Larger dataset}: The dataset for the prey detection was extended with the help of synthetic data generated with generative AI.
+\end{enumerate}
+
+A direct comparison of the results is not possible, since datasets, hardware (Raspberry Pi~4 compared to Raspberry Pi~5) and metrics (evaluation per event compared to evaluation per single frame) differ.

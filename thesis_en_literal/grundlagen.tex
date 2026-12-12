@@ -1,0 +1,81 @@
+\chapter{Theoretical Foundations}
+\label{sec:grundlagen}
+
+This chapter explains the theoretical foundations on which this thesis is built. Only technologies and algorithms that are used in the final system are covered. These include object detection, object tracking, image segmentation and state machines.
+
+\section{Object Detection with YOLO}
+\label{subsec:yolo_det}
+
+Automatic image analysis can fundamentally be divided into different problem classes \cite{szeliski2022computer}. While image classification merely answers the question whether a certain object is present in an image, object detection goes one step further \cite{zou2023object}. It determines not only the class of the object, but also its exact position in the image.
+
+In this thesis, version 26 of YOLO \cite{jocher2024yolo} is used \cite{sapkota2025yolo26}. In contrast to two-stage detectors, which first extract interesting image regions and only classify them in a second step \cite{ren2015faster}, YOLO is a single-stage detector, which analyses the entire image in one pass with a convolutional neural network \cite{lecun1998gradient, krizhevsky2012imagenet} \cite{redmon2016yolo}. The image is divided into a grid; for each grid cell, the network predicts multiple bounding boxes together with their class probabilities and confidence values \cite{redmon2016yolo}. The bounding box is the rectangle that encloses an object. The class probability indicates how likely it is that the detected object belongs to the class ``cat''. The confidence value, on the other hand, indicates how certain the network is that the box contains an object at all \cite{ultralytics_confidence}.
+
+YOLO is well suited for this thesis, since such a system requires low inference times \cite{terven2023yolo}. Low latency keeps the system reliable and ensures that the cat does not have to wait long in front of the flap. For each detected cat, the model returns the exact coordinates of its face, which form the basis for object tracking.
+
+\subsection{Transfer Learning}
+\label{subsec:transfer}
+Training a deep neural network from scratch requires very large, annotated datasets. In transfer learning, a network that has already been pre-trained on a large, general dataset such as COCO \cite{lin2014coco} is instead trained further on a smaller, task-specific dataset \cite{pan2010transfer}. This fine-tuning works because the first layers of a convolutional network learn general features such as edges and textures, which can be transferred to new tasks. Only the deeper layers are specialised on the original task \cite{yosinski2014transferable}. In this thesis, both the face detector and the segmentation model are derived from pre-trained YOLO26 models in this way.
+
+\section{Multi-Object Tracking with ByteTrack}
+\label{subsec:bytetrack}
+
+An object detector such as YOLO assesses each video frame in isolation. If a video shows a cat, every frame is processed separately, so every detection is treated as a new cat. Object tracking makes it possible to assign a cat a unique identity over an entire video. Multi-object tracking extends this to several cats per video \cite{luo2021mot}. This is required in order to analyse a particular cat over time.
+
+In this thesis, an object detector (YOLO26) generates the bounding boxes, which contain the exact coordinates of the objects -- here, the cat's face. In the second step, the tracker takes over. It tries to match new detections to known ones; if this is not possible, it creates a new identity \cite{bewley2016sort, kuhn1955hungarian}. ByteTrack \cite{zhang2022bytetrack} performs this matching using motion predictions from a Kalman filter \cite{kalman1960new}.
+
+ByteTrack differs from classic trackers \cite{bewley2016sort, wojke2017deepsort} in that it also uses low-confidence detections to prevent identity switches. To avoid false matches, it first associates the high-confidence bounding boxes \cite{zhang2022bytetrack}. It then matches the low-confidence detections to the tracks that remained unassigned in the first step. This makes tracking more robust to occlusions \cite{zhang2022bytetrack}. ByteTrack is therefore well suited to the unpredictable movements and occlusions that occur at a cat flap.
+
+\subsection{Motion Prediction and Assignment}
+\label{subsec:kalman}
+For each tracked cat, a Kalman filter \cite{kalman1960new} estimates the state of its bounding box, i.e.\ its position, size and their velocities. The filter works in two steps: in the prediction step, the state is propagated to the next frame under the assumption of constant velocity. In the correction step, the prediction is compared with the actually assigned detection, with prediction and measurement weighted according to their uncertainty \cite{bewley2016sort}.
+
+The assignment between predicted boxes and new detections is formulated as an assignment problem. The cost is the overlap of the boxes, measured as Intersection over Union (IoU, see Section~\ref{sec:metriken}). The Hungarian method \cite{kuhn1955hungarian} finds the assignment with the lowest total cost. Detections that cannot be assigned to any existing track open a new track. Tracks that receive no detection for a longer time are deleted \cite{bewley2016sort, zhang2022bytetrack}.
+
+\section{Image Segmentation with YOLO}
+\label{subsec:yolo_class}
+
+Like object detection, segmentation is based on convolutional neural networks \cite{lecun1998gradient, long2015fcn}. Modern YOLO versions such as YOLO26 support not only object detection but also segmentation \cite{jocher2024yolo}. Their architecture is designed for fast inference at high accuracy \cite{bolya2019yolact}.
+
+Object detection shows where a cat is, but not whether it is carrying prey in its mouth. This is where image segmentation comes in \cite{minaee2022segmentation, he2017maskrcnn}.
+The advantage of this approach is that the segmentation model does not have to interpret the whole image: it only receives a crop around the cat's face. Because the task always looks similar and varies little, a much smaller dataset is sufficient.
+
+The task of the segmentation model is therefore to mark the prey in the cat's mouth with pixel accuracy. For each prey item found, the model returns a mask and a confidence value. The highest confidence value of a crop indicates how likely it is that the cat is carrying prey. If the model finds no prey, the value is 0.
+
+\subsection{Semantic Segmentation and Instance Segmentation}
+\label{subsec:instanz}
+In image segmentation, each pixel of an image is assigned a class. Semantic segmentation only distinguishes between classes; multiple objects of the same class merge into one common region \cite{long2015fcn}. Instance segmentation additionally distinguishes individual objects and returns a separate mask, class and confidence value for each detected object \cite{he2017maskrcnn, minaee2022segmentation}. YOLO segmentation models perform instance segmentation: in addition to the bounding boxes, they compute a small set of shared prototype masks, which are combined with per-object weights to form each object's mask \cite{bolya2019yolact}. As a result, segmentation remains almost as fast as object detection alone.
+
+\section{State Machines}
+\label{subsec:fsm}
+
+The object detector and the segmentation model deliver snapshots that can fluctuate considerably. A state machine therefore aggregates their results over time, so that individual outliers have little influence and the decision becomes more robust \cite{han2016seqnms, kang2018tcnn}.
+
+A finite state machine is a model with a finite set of states \cite{hopcroft2006automata}. At any point in time, the model is in exactly one state. Events or conditions determine the current state; for example, if the average confidence value of the last 30 frames exceeds 0.3, the state machine switches to ``access denied'' \cite{harel1987statecharts}. A state transition usually also triggers an action -- in our case, opening or locking the cat flap \cite{mealy1955method, moore1956gedanken}.
+
+A simple example of a state machine is a traffic light: the model represents whether the light is red, yellow or green. The transitions are triggered by a timer, and the action is switching the light.
+
+In our context, the state machine smooths out inaccuracies of the object detection and segmentation. Instead of changing the state of the cat flap immediately at an outlier, the state transition is bound to conditions (e.g.\ a threshold over a time window).
+
+\section{Evaluation Metrics}
+\label{sec:metriken}
+The following established metrics are used to evaluate object detection and segmentation \cite{everingham2010pascal, lin2014coco}.
+
+\textbf{Intersection over Union (IoU):} The overlap between a predicted region $A$ and the annotated region $B$ is given as the ratio of intersection to union:
+\begin{equation}
+	\mathrm{IoU} = \frac{|A \cap B|}{|A \cup B|}.
+\end{equation}
+A prediction counts as correct if its IoU with an annotated object of the same class exceeds a threshold, typically 0.5. For segmentation models, the IoU is computed on the masks.
+
+\textbf{Precision, recall and F1 score:} Precision, recall and F1 score are computed from the number of true positives (TP), false positives (FP) and false negatives (FN):
+\begin{gather}
+	\text{Precision} = \frac{TP}{TP + FP}, \qquad
+	\text{Recall} = \frac{TP}{TP + FN}, \\
+	F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}.
+\end{gather}
+Precision indicates which proportion of the predictions is correct; recall indicates which proportion of the actual objects is found. The F1 score is the harmonic mean of both values. All three depend on the chosen confidence threshold.
+
+\textbf{Average Precision (AP) and mAP:} Varying the confidence threshold step by step yields the precision-recall curve. The area under this curve is the Average Precision of a class; the mean over all classes is the mean Average Precision (mAP). mAP50 refers to an IoU threshold of 0.5, mAP50-95 to the mean over IoU thresholds from 0.5 to 0.95 \cite{lin2014coco}.
+
+\section{Quantisation for Embedded Systems}
+\label{sec:quantisierung}
+During training, the weights and intermediate results of neural networks are usually stored as 32-bit floating-point numbers. Quantisation converts them into lower-precision formats, such as 16-bit floating-point numbers or 8-bit integers \cite{jacob2018quantization}. This reduces memory requirements and computational effort, so that models run faster on hardware without a graphics processor, such as the Raspberry Pi. In return, the accuracy of the model can drop slightly, since numerical values are represented more coarsely. Runtime environments such as TensorFlow Lite \cite{abadi2016tensorflow} support such quantised models and are optimised for processors with ARM architecture.

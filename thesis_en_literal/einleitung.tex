@@ -1,0 +1,52 @@
+\chapter{Introduction}
+\label{sec:einleitung}
+
+From time to time, outdoor cats bring prey such as mice or birds into the house, which can be very unpleasant for their owners. This prey is often hard to recognise on camera recordings, since it is small or occluded. When this problem is approached with object detection alone, decisions based on single frames often prove error-prone \cite{jiao2022video}. Motion blur and occlusions prevent the prey from being detected with the required accuracy. A snapshot is not sufficient here, which is why an analysis over multiple single frames is required.
+
+This bachelor thesis deals with the AI-based detection of prey in a cat's mouth. The goal of this project is to offer an alternative to conventional cat flaps and to spare cat owners the chore of chasing prey through their home.
+
+Since image recognition is at the heart of this project, I studied various algorithms in depth. In the first step, the object detection model YOLO26 \cite{jocher2024yolo} is used. YOLO26 achieves high accuracy while still running in real time on edge devices. Next, the ByteTrack \cite{zhang2022bytetrack} algorithm is applied. This algorithm tracks the detected bounding boxes over time and ensures that the system does not lose sight of the cat even during short occlusions. If several cats appear in the frame, ByteTrack also ensures that each one keeps a unique identity. The detected regions are then evaluated by a second neural network (YOLO segmentation), which segments the prey in the image and returns a confidence value for prey. To increase reliability and avoid false alarms, the system does not decide on every frame individually; instead, it collects results over several frames and decides on them as a whole. For this purpose, a custom state machine was integrated. It evaluates the history of the frames over a sliding time window and then decides whether the cat is carrying prey in its mouth or not. This thesis evaluates to what extent this combination of object detection, segmentation, object tracking and state machines is a better solution than assessing single frames alone.
+
+\section{Research Question and Hypotheses}
+\label{sec:forschungsfrage}
+From the described problem statement the central research question of this thesis arises:
+
+\begin{quote}
+\emph{Does a processing pipeline of object detection, object tracking, image segmentation and temporal state modelling enable a more robust detection of prey in a cat's mouth than the assessment of single frames?}
+\end{quote}
+
+To answer it, the following hypotheses are set up and verified in ablation studies:
+
+\begin{itemize}
+	\item[\textbf{H1:}] The temporal aggregation of the results by a state machine lowers both the safety errors and the comfort errors compared to a decision on the basis of single images.
+	\item[\textbf{H2:}] A two-stage processing pipeline of face detection and prey segmentation makes fewer wrong decisions than a single-stage object detector that directly distinguishes between cats with and without prey.
+	\item[\textbf{H3:}] A segmentation model trained on grayscale images detects prey in infrared recordings more reliably than a model trained on colour images.
+\end{itemize}
+
+\section{Requirements}
+\label{sec:anforderungen}
+The following requirements are placed on the system:
+
+\begin{itemize}
+	\item \emph{Safety}: A cat with prey must not enter the living space.
+	\item \emph{Comfort}: A clean cat must not be permanently locked out and should receive access within three seconds.
+	\item \emph{Day and night operation}: The system must function both in daylight and with infrared night vision.
+	\item \emph{Multiple cats}: If multiple cats are located in the image, each cat must be assessed individually.
+	\item \emph{Local processing}: The entire processing takes place without internet connection on low-cost hardware (Raspberry Pi~5) in real time.
+\end{itemize}
+
+\section{Contribution of this Thesis}
+\label{sec:beitrag}
+Building on the cascaded approach of Baumann and Ganz \cite{baumann2020smartcatflap}, this thesis makes the following contributions:
+
+\begin{enumerate}
+	\item the use of modern YOLO26 models for face detection and prey segmentation,
+	\item the separate assessment of multiple cats through object tracking,
+	\item a systematic evaluation of the contribution of the individual components in ablation studies,
+	\item the night operation through a continuous processing of grayscale images,
+	\item a larger dataset for the prey detection with the help of synthetic data.
+\end{enumerate}
+
+\section{Structure of the Thesis}
+\label{sec:aufbau}
+Chapter~\ref{sec:grundlagen} explains the theoretical foundations. Chapter~\ref{sec:verwandte_arbeiten} presents related work and delimits this thesis from it. Chapter~\ref{sec:material} describes the used datasets as well as the hardware and software environment. Chapter~\ref{sec:methodik} deals with the methodology and the development of the processing pipeline, Chapter~\ref{sec:implementierung} with its implementation. Chapter~\ref{sec:analysen} evaluates the system and contains the ablation studies. Chapter~\ref{sec:diskussion} discusses the results, Chapter~\ref{sec:zusammenfassung} summarises the thesis and gives an outlook.

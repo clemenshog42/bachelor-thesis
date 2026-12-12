@@ -1,0 +1,22 @@
+\chapter{Material and Experimental Basis}
+\label{sec:material}
+
+This chapter describes the concrete resources and technologies that were used to train the models and to evaluate the processing pipeline.
+
+\section{Datasets}
+Object detection and image segmentation each solve a specific problem and therefore required different datasets.
+
+\textbf{Dataset for the object detection (cat faces):} \\
+The object detector was trained with YOLO26 on a public Kaggle dataset (``Cat Dataset'' by Crawford \cite{kaggle2024cat}). In this dataset, the position of each cat's face is already annotated, and it contains a wide variety of cats in different lighting conditions, poses and backgrounds. The data only had to be converted slightly to make them suitable for YOLO training.
+
+\textbf{Dataset for the segmentation (prey):} \\
+In contrast to object detection, where a ready-made dataset already existed, I found hardly any data for this problem. The available datasets were either too small or of too low quality. To solve this problem, the training data were generated with AI. This made it possible to create specific scenarios, i.e.\ different prey and poses. The prey was then annotated as segmentation masks using the AI-assisted annotation of Roboflow \cite{roboflow2025} and checked by hand. In this way, the YOLO26 model could be trained to sufficient accuracy.
+
+\section{Hardware and Software Environment}
+Training the models is far more resource-intensive than running them, so I moved the training to an external platform to obtain results quickly.
+
+\textbf{Hardware setup:} \\
+The models were trained on the Kaggle platform, which provides a sufficiently powerful GPU; this was indispensable for training. The system was then tested first on my local machine and afterwards on a single-board computer, the Raspberry Pi 5.
+
+\textbf{Software environment:} \\
+The system was implemented in the programming language Python \cite{van1995python}. The \texttt{ultralytics} package was used for the detector and the segmentation model. Image processing operations such as extracting crops were implemented with OpenCV \cite{bradski2000opencv}. The segmentation dataset was annotated and managed on the Roboflow platform \cite{roboflow2025}, from which it was exported directly in YOLO format for training. For optimal inference speed, the models were exported to the TensorFlow Lite \cite{abadi2016tensorflow} format, since this format is optimised for the ARM \cite{arm2026architecture} architecture used by our single-board computer.

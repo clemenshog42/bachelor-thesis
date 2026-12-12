@@ -4,17 +4,19 @@
 Nachdem sich das vorherige Kapitel mit der Methodik beschäftigt hat, geht dieses Kapitel auf die konkrete Realisierung des Systems ein. Dabei wird erläutert, wie die Architektur aufgebaut ist und wie die einzelnen Softwarekomponenten ineinandergreifen. Darüber hinaus wird auf die verwendeten Datenstrukturen eingegangen.
 
 \section{Softwarearchitektur und Kernkomponenten}
-Die Implementierung erfolgte in der Programmiersprache Python und hält sich streng an die Regeln der objektorientierten Programmierung, damit das System wart- und erweiterbar bleibt. Dabei wurde das Kernsystem in drei wesentliche Skripte unterteilt: Erkennungsmodelle (\texttt{models.py}), Zustandsautomat (\texttt{state\_machine.py}) und die Orchestrierung (\texttt{processor.py}).
+Die Implementierung erfolgte in der Programmiersprache Python \cite{van1995python} und hält sich streng an die Regeln der objektorientierten Programmierung, damit das System wart- und erweiterbar bleibt. Für Detektor und Segmentierungsmodell wurde das Paket \texttt{ultralytics} \cite{jocher2024yolo} verwendet. Bildverarbeitungsoperationen, wie z.\,B. das Extrahieren von Bildausschnitten, wurden mit OpenCV \cite{bradski2000opencv} realisiert. Die Annotation und Verwaltung des Segmentierungsdatensatzes erfolgte mit der Plattform Roboflow \cite{roboflow2025}, von der der Datensatz direkt im YOLO-Format für das Training exportiert wurde. Für die optimale Inferenzgeschwindigkeit wurden die Modelle in das TensorFlow-Lite-Format \cite{abadi2016tensorflow} exportiert, da dieses für die ARM-Architektur \cite{arm2026architecture} optimiert ist, welche der Raspberry Pi~5 verwendet (Abschnitt~\ref{sec:quantisierung}).
 
-\subsection{Das Modul \texttt{models.py}: Die \texttt{CatFlapPipeline}}
-Die Klasse \texttt{CatFlapPipeline} verwaltet Detektor und Segmentierungsmodell und vereinfacht deren Verwendung. Beim Initialisieren des Objekts werden beide Modelle geladen. Dabei werden die Pfade (absolut oder relativ) zu den Modellen ergänzt.
+Dabei wurde das Kernsystem in drei wesentliche Skripte unterteilt: Erkennungsmodelle (\texttt{models.py}), Zustandsautomat (\texttt{state\_machine.py}) und die Orchestrierung (\texttt{processor.py}).
 
-Die Methode \texttt{run\_detector} konvertiert das Bild in Graustufen. Anschließend wird die Objekterkennung aufgerufen, durch den Aufruf der Methode \texttt{track} mit dem Parameter \texttt{tracker='bytetrack.yaml'} wird der in Ultralytics integrierte ByteTrack-Tracker aktiviert, welcher uns die Begrenzungsrahmen samt Objekt-IDs liefert. Der Parameter \texttt{persist=True} sorgt dafür, dass die Tracks zwischen den Aufrufen erhalten bleiben.
+\subsection{Erkennungsmodelle}
+Die Klasse \texttt{CatFlapPipeline} im Modul \texttt{models.py} verwaltet Detektor und Segmentierungsmodell und vereinfacht deren Verwendung. Beim Initialisieren des Objekts werden beide Modelle geladen. Dabei werden die Pfade (absolut oder relativ) zu den Modellen ergänzt.
 
-Die Methode \texttt{run\_prey\_detector} schneidet das Bild wie in Kapitel~\ref{sec:bildausschnitt} beschrieben zusammen. Im folgenden Codeausschnitt ist zu sehen, wie dieses Zuschneiden implementiert ist und welche Auswirkungen es auf das Katzengesicht hat. Durch das Erweitern nach unten stellen wir sicher, dass das Modell genügend Informationen über mögliche Beute im Maul der Katze erhält. Die Geometrie des Ausschnitts ist in der Funktion \texttt{crop\_region} im Modul \texttt{crop.py} zusammengefasst. Sie liefert zusätzlich, ob der erweiterte Rahmen vollständig im Bild liegt.
+Die Methode \texttt{run\_detector} konvertiert das Bild in Graustufen. Anschließend wird die Objekterkennung aufgerufen, durch den Aufruf der Methode \texttt{track} mit dem Parameter \texttt{tracker='bytetrack.yaml'} wird der in Ultralytics integrierte ByteTrack-Tracker aktiviert, welcher die Begrenzungsrahmen samt Objekt-IDs liefert. Der Parameter \texttt{persist=True} sorgt dafür, dass die Tracks zwischen den Aufrufen erhalten bleiben. Der Detektor wird mit einem niedrigen Konfidenzschwellenwert von 0,1 aufgerufen, da ByteTrack auch Erkennungen mit niedrigem Konfidenzwert für die Zuordnung verwendet \cite{zhang2022bytetrack}.
 
-\begin{PythonCode}[caption={Asymmetrische Randerweiterung für den Bildausschnitt}]
-CROP_PAD = (0.56, -0.47, 1.06)  # (sides, top, bottom), relative to the face box
+Die Methode \texttt{run\_prey\_detector} schneidet das Bild wie in Abschnitt~\ref{sec:bildausschnitt} beschrieben zu. Die Geometrie des Ausschnitts ist in der Funktion \texttt{crop\_region} im Modul \texttt{crop.py} zusammengefasst (Listing~\ref{lst:crop}). Die Konstante \texttt{CROP\_PAD} enthält die Faktoren $s$, $t$ und $b$ aus Gleichung~\eqref{eq:crop}. Die Funktion liefert zusätzlich, ob der erweiterte Rahmen vollständig im Bild liegt.
+
+\begin{PythonCode}[caption={Asymmetrische Randerweiterung für den Bildausschnitt}, label={lst:crop}]
+CROP_PAD = (0.56, -0.47, 1.06)  # (s, t, b) from the crop equation
 
 def crop_region(box, img_w, img_h, pad=CROP_PAD):
     x1, y1, x2, y2 = box
@@ -25,13 +27,13 @@ def crop_region(box, img_w, img_h, pad=CROP_PAD):
     inside = ex1 >= 0 and ey1 >= 0 and ex2 <= img_w and ey2 <= img_h
     ...
 \end{PythonCode}
-Anschließend wird der Bildausschnitt des Katzengesichtes vom Segmentierungsmodell verarbeitet, dieser liefert uns dann für jedes gefundene Beutetier einen Konfidenzwert. Der höchste davon wird an den Zustandsautomaten übergeben. Findet das Modell keine Beute, ist der Wert 0.
+Anschließend wird der Bildausschnitt mit \texttt{cv2.copyMakeBorder} quadratisch aufgefüllt und vom Segmentierungsmodell verarbeitet, dieses liefert dann für jedes gefundene Beutetier einen Konfidenzwert. Der höchste davon wird an den Zustandsautomaten übergeben. Findet das Modell keine Beute, ist der Wert 0.
 
-\subsection{Das Modul \texttt{state\_machine.py}: Zeitliche Aggregation}
+\subsection{Zeitliche Aggregation}
 \label{sec:impl_sm}
-Der Zustandsautomat ist durch die Klasse \texttt{StateMachine} abgebildet. Der Status einer einzelnen Katze wird in der Klasse \texttt{TrackState} gespeichert, diese speichert die Historie der Konfidenzwerte in einer \texttt{collections.deque} mit einer fixen Maximallänge (\texttt{history\_length = 20}). Durch diese Datenstruktur wird sichergestellt, dass beim Erreichen der Kapazitätsgrenze der älteste Wert aus der Warteschlange entfernt wird  (\glqq First-In-First-Out\grqq). Dabei bleibt das manuelle Speicher-Management komplett erspart.
+Der Zustandsautomat aus Abschnitt~\ref{sec:methodik_zustand} ist im Modul \texttt{state\_machine.py} durch die Klasse \texttt{StateMachine} abgebildet. Der Status einer einzelnen Katze wird in der Klasse \texttt{TrackState} gespeichert, diese speichert die Historie der Konfidenzwerte in einer \texttt{collections.deque} mit einer fixen Maximallänge (\texttt{history\_length = 30}). Durch diese Datenstruktur wird sichergestellt, dass beim Erreichen der Kapazitätsgrenze der älteste Wert aus der Warteschlange entfernt wird (\glqq First-In-First-Out\grqq). Dabei bleibt das manuelle Speicher-Management komplett erspart.
 
-Der folgende Codeausschnitt zeigt die Kernlogik der \texttt{update}-Methode. Diese berechnet bei jedem neuen Bild den gleitenden Durchschnitt (\texttt{numpy.mean}) und schaltet anschließend den Zustand entsprechend um.
+Der folgende Codeausschnitt zeigt die Umsetzung von Algorithmus~\ref{alg:update} in der Methode \texttt{update}. Diese berechnet bei jedem neuen Bild den gleitenden Durchschnitt (\texttt{numpy.mean}) und schaltet anschließend den Zustand entsprechend um.
 
 \begin{PythonCode}[caption={Zustandsermittlung mittels gleitendem Durchschnitt}]
 def update(self, prey_confidence, frame_idx, valid=True):
@@ -55,17 +57,17 @@ def update(self, prey_confidence, frame_idx, valid=True):
 
 Liegt der Bildausschnitt nicht vollständig im Bild (\texttt{valid=False}), wird die Katze nur als gesehen markiert, ohne den Konfidenzwert in die Historie aufzunehmen.
 
-Die Klasse \texttt{StateMachine} verwaltet die verschiedenen \texttt{TrackState}-Objekte in einem Dictionary (\texttt{track\_id} $\rightarrow$ \texttt{TrackState}). Die Methode \texttt{process\_global\_state} iteriert zu Beginn jedes Aufrufs über dieses Dictionary und entfernt die Objekte, die seit mehr als 30 Einzelbildern nicht mehr vom Tracker zugeordnet wurden konnten, um Speicherlecks zu vermeiden.
+Die Klasse \texttt{StateMachine} verwaltet die verschiedenen \texttt{TrackState}-Objekte in einem Dictionary (\texttt{track\_id} $\rightarrow$ \texttt{TrackState}). Die Methode \texttt{process\_global\_state} setzt Algorithmus~\ref{alg:global} um. Sie iteriert zu Beginn jedes Aufrufs über dieses Dictionary und entfernt die Objekte, die seit mehr als 30 Einzelbildern (\texttt{max\_missed\_frames}) nicht mehr vom Tracker zugeordnet werden konnten. Katzen, die das Bildfeld verlassen haben, belegen damit keinen Speicher mehr, und Speicherlecks werden vermieden.
 
-Sobald eine oder mehrere Katzen mit Beute im Maul erkannt werden, wirft das \texttt{StateMachine}-Objekt ein Ereignis und meldet, dass der Eintritt von Katzen nicht erlaubt ist. Andernfalls, d. h. wenn alle Katzen sauber sind, meldet das Ereignis, dass der Eintritt erlaubt ist. Die Sperre wird dabei sofort gemeldet, die Freigabe hingegen erst, wenn alle im aktuellen Einzelbild sichtbaren Katzen eine vollständige Historie besitzen und seit dem letzten Wechsel mindestens fünf Sekunden vergangen sind.
+Sobald eine oder mehrere Katzen mit Beute im Maul erkannt werden, löst das \texttt{StateMachine}-Objekt ein Ereignis aus und meldet, dass der Eintritt von Katzen nicht erlaubt ist. Andernfalls, d.\,h. wenn alle Katzen sauber sind, meldet das Ereignis, dass der Eintritt erlaubt ist. Die Sperre wird dabei sofort gemeldet, die Freigabe hingegen erst, wenn alle im aktuellen Einzelbild sichtbaren Katzen eine vollständige Historie besitzen und seit dem letzten Wechsel mindestens fünf Sekunden vergangen sind.
 
-\subsection{Die Orchestrierung (\texttt{processor.py})}
-Im Skript \texttt{processor.py} geschieht die tatsächliche Verarbeitung der Einzelbilder. Die Klasse \texttt{CatFlapProcessor} verwaltet ein \texttt{StateMachine} Objekt, zählt wie viele Bilder pro Sekunde verarbeitet werden können und bietet die Methode \texttt{process\_frame} an. Diese bildet das Herzstück der Klasse, sie bekommt ein Videoeinzelbild als Parameter übergeben, danach wird über alle erkannten Katzen iteriert, dabei wird für jedes Objekt die Segmentierung durchgeführt. Im letzten Schritt wird dann der Zustandsautomat aktualisiert und die Visualisierungen (Begrenzungsrahmen und Zustand) werden auf das Bild eingezeichnet.
+\subsection{Orchestrierung}
+Im Skript \texttt{processor.py} geschieht die tatsächliche Verarbeitung der Einzelbilder. Die Klasse \texttt{CatFlapProcessor} verwaltet ein \texttt{StateMachine}-Objekt, zählt, wie viele Bilder pro Sekunde verarbeitet werden können, und bietet die Methode \texttt{process\_frame} an. Diese bildet das Herzstück der Klasse, sie bekommt ein Videoeinzelbild als Parameter übergeben, danach wird über alle erkannten Katzen iteriert, dabei wird für jedes Objekt die Segmentierung durchgeführt. Im letzten Schritt wird dann der Zustandsautomat aktualisiert und die Visualisierungen (Begrenzungsrahmen und Zustand) werden auf das Bild eingezeichnet.
 
-Wie schwierig es ist, qualitativ hochwertige Daten von Katzen mit Beute zu sammeln, wurde im Kapitel~\ref{sec:material} bereits erwähnt. Um das Segmentierungsmodell gezielt zu verbessern, wurde ein Mechanismus implementiert, der Bilder speichert, bei denen das Modell unsicher war (Konfidenzwert zwischen 0,3 und 0,6). Dadurch können die Szenarien, die dem Modell am schwersten fallen, gezielt verbessert werden. Dieses Feature wird mit dem Kommandozeilenparameter \texttt{--save\_uncertain} aktiviert. Um Speicher zu schonen, wird nach Auslösung des Mechanismus die Speicherung derselben \texttt{track\_id} für 30 Einzelbilder gesperrt.
+Wie schwierig es ist, qualitativ hochwertige Daten von Katzen mit Beute zu sammeln, wurde in Kapitel~\ref{sec:material} bereits erwähnt. Um das Segmentierungsmodell gezielt zu verbessern, wurde ein Mechanismus implementiert, der Bilder speichert, bei denen das Modell unsicher war (Konfidenzwert zwischen 0,3 und 0,6). Dadurch können die Szenarien, die dem Modell am schwersten fallen, gezielt verbessert werden. Dieses Feature wird mit dem Kommandozeilenparameter \texttt{--save\_uncertain} aktiviert. Um Speicher zu schonen, wird nach Auslösung des Mechanismus die Speicherung derselben \texttt{track\_id} für 30 Einzelbilder gesperrt.
 
-\section{Die Verbindung zur Hardware (\texttt{catflap.py})}
-Die im Skript \texttt{catflap.py} enthaltene Klasse \texttt{Catflap} stellt dabei die Hardwareumgebung zur Verfügung. Durch Polymorphismus können verschiedene Arten erzeugt werden. Dabei liefert die Methode \texttt{capture\_continuous} das nächste Bild der Kamera. Außerdem bietet die Klasse Methoden zum schließen \texttt{lock\_in} / \texttt{lock\_out} und öffnen \texttt{unlock\_in} / \texttt{unlock\_out} der Klappe.
+\section{Anbindung der Hardware}
+Die im Skript \texttt{catflap.py} enthaltene Klasse \texttt{Catflap} stellt die Hardwareumgebung zur Verfügung. Durch Polymorphismus können verschiedene Arten von Klappen erzeugt werden. Dabei liefert die Methode \texttt{capture\_continuous} das nächste Bild der Kamera. Außerdem bietet die Klasse Methoden zum Schließen (\texttt{lock\_in}, \texttt{lock\_out}) und Öffnen (\texttt{unlock\_in}, \texttt{unlock\_out}) der Klappe.
 
 \begin{itemize}
 	\item \texttt{lock\_in}: Katze darf Haus nicht betreten.
@@ -73,22 +75,18 @@ Die im Skript \texttt{catflap.py} enthaltene Klasse \texttt{Catflap} stellt dabe
 	\item \texttt{unlock\_in} und \texttt{unlock\_out}: Heben die jeweilige Sperre auf.
 \end{itemize}
 
-Die Ableitung \texttt{SimulationCatflap} wird zur Simulation verwendet, die Videoeinzelbilder liefert hier ein Video, sperren und entsperren der Klappe wird durch eine Ausgabe auf die Konsole simuliert. Für den realen Betrieb gibt es die Klassen \texttt{ServoCatflap}, die mithilfe eines Servo-Motors sperrt, und \texttt{SureCatflap}, die als Anbindung zu einer vorhandenen SureFlap-Katzenklappe \cite{surepetcare_microchip} verwendet werden kann.
+Die Ableitung \texttt{SimulationCatflap} wird zur Simulation verwendet, die Videoeinzelbilder liefert hier ein Video, Sperren und Entsperren der Klappe wird durch eine Ausgabe auf die Konsole simuliert. Für den realen Betrieb gibt es die Klassen \texttt{ServoCatflap}, die mithilfe eines Servomotors sperrt, und \texttt{SureCatflap}, die als Anbindung zu einer vorhandenen SureFlap-Katzenklappe \cite{surepetcare_microchip} verwendet werden kann.
 
 \section{Ausführungsumgebungen}
 Das System kann je nach Einsatzzweck in verschiedenen Umgebungen ausgeführt werden, die jeweils eigene Skripte besitzen.
 
-\subsection{Die lokale Testumgebung (\texttt{main.py})}
-Das Skript \texttt{main.py} wurde entwickelt um neu trainierte Modelle schnell auf der lokalen Umgebung (z.b. Windows Laptop) validieren zu können. Dabei liest das Skript eine Videodatei ein. Danach durchläuft jedes Videoeinzelbild die \texttt{process\_frame} Methode der Klasse \texttt{CatFlapProcessor}. Anschließend wird die Visualisierung auf das Video eingezeichnet und abgespielt.
+\subsection{Lokale Testumgebung}
+Das Skript \texttt{main.py} wurde entwickelt, um neu trainierte Modelle schnell auf der lokalen Umgebung (z.\,B. Windows-Laptop) validieren zu können. Dabei liest das Skript eine Videodatei ein. Danach durchläuft jedes Videoeinzelbild die \texttt{process\_frame}-Methode der Klasse \texttt{CatFlapProcessor}. Anschließend wird die Visualisierung auf das Video eingezeichnet und abgespielt.
 
-\subsection{Die Testumgebung auf dem Raspberry Pi (\texttt{pi\_main.py})}
-Um das Zusammenspiel aller Komponenten sinnvoll auf dem Endgerät testen zu können wurde das \texttt{pi\_main.py} Skript entwickelt. Dadurch ist es möglich, jeden Teil – also Detektor, Segmentierungsmodell, Servo und Kamera – isoliert zu testen. Außerdem ist dieser teil wichtig zum zu testen wie viele Bilder pro Sekunde der Raspberry Pi 5 verarbeiten kann. Ansonsten funktioniert das Skript gleich wie \texttt{main.py}.
+\subsection{Testumgebung auf dem Raspberry Pi}
+Um das Zusammenspiel aller Komponenten sinnvoll auf dem Endgerät testen zu können, wurde das Skript \texttt{pi\_main.py} entwickelt. Dadurch ist es möglich, jeden Teil -- also Detektor, Segmentierungsmodell, Servo und Kamera -- isoliert zu testen. Außerdem dient dieser Teil dazu, zu messen, wie viele Bilder pro Sekunde der Raspberry Pi~5 verarbeiten kann. Ansonsten funktioniert das Skript gleich wie \texttt{main.py}.
 
-\subsection{Die Reale Welt (\texttt{pi\_server.py})}
-Für den realen Betrieb reichen die vorher erwähnten Skripte nicht aus. Damit man während des Betriebes die Klappe manuell sperren / entsperren und die aktuellen Kamera-Aufnahmen einsehen kann, werden im Skript \texttt{pi\_server.py} mithilfe des \texttt{flask}-Paketes diese Funktionen als HTTP Endpunkte zur Verfügung gestellt.
+\subsection{Realbetrieb}
+Für den realen Betrieb reichen die vorher erwähnten Skripte nicht aus. Damit man während des Betriebes die Klappe manuell sperren und entsperren und die aktuellen Kamera-Aufnahmen einsehen kann, werden im Skript \texttt{pi\_server.py} mithilfe des \texttt{flask}-Paketes diese Funktionen als HTTP-Endpunkte zur Verfügung gestellt.
 
-Auch hier wird ein \texttt{CatFlapProcessor}-Objekt erzeugt und verwaltet, dieses bekommt kontinuierlich die Einzelaufnahmen der Kamera. Sollte sich der globale Zugangszustand des darin enthaltenen \texttt{StateMachine}-Objekts ändern, wird, wie in Kapitel~\ref{sec:impl_sm} beschrieben, ein Ereignis geworfen. Sind alle Katzen sauber, wird die Klappe geöffnet, ansonsten wird sie gesperrt. Wurde die Katzenklappe entsperrt, so startet ein Zeitmesser, der die Klappe nach 30 Sekunden wieder schließt.
-
-
-
-
+Auch hier wird ein \texttt{CatFlapProcessor}-Objekt erzeugt und verwaltet, dieses bekommt kontinuierlich die Einzelaufnahmen der Kamera. Sollte sich der globale Zugangszustand des darin enthaltenen \texttt{StateMachine}-Objekts ändern, wird, wie in Abschnitt~\ref{sec:impl_sm} beschrieben, ein Ereignis ausgelöst. Sind alle Katzen sauber, wird die Klappe geöffnet, ansonsten wird sie gesperrt. Wurde die Katzenklappe entsperrt, so startet ein Zeitmesser, der die Klappe nach 30 Sekunden wieder schließt.

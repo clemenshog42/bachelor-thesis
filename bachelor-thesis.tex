@@ -12,7 +12,16 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta}
 \graphicspath{{images/}}
+\setlength{\emergencystretch}{2em} % vermeidet zu breite Zeilen
 \bibliography{literatur} % BibLaTeX-Literaturdatei
+% Jahreszahl bei Zeitschriftenartikeln ohne Klammern, einheitlich mit den übrigen Einträgen (Feedback)
+\renewbibmacro*{issue+date}{%
+	\setunit{\addcomma\space}%
+	\printfield{issue}%
+	\setunit*{\addspace}%
+	\usebibmacro{date}%
+	\newunit}
+\providecommand{\todo}[1]{\textcolor{red}{[TODO: #1]}} % offene Punkte aus dem Feedback, vor Abgabe entfernen
 
 \begin{document}
 
@@ -20,8 +29,9 @@
 \author{Clemens Höglinger}
 \programname{Software Engineering}
 \placeofstudy{Hagenberg}
-\dateofsubmission{2026}{08}{20}
-\advisor{Dr. Gerald Adam Zwettler}
+\dateofsubmission{2026}{11}{28}
+\advisor{DI (FH) Dr. Gerald Adam Zwettler, MSc}
+\license{strict}
 
 \frontmatter
 \maketitle
@@ -30,6 +40,11 @@
 
 \include{front/kurzfassung}		
 \include{front/abstract}			
+
+\listoffigures
+\listoftables
+\listofalgorithms
+\lstlistoflistings
 
 \mainmatter
 

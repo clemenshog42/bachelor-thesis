@@ -1,23 +1,24 @@
 \chapter{Methodik und Entwicklung}
 \label{sec:methodik}
 
-In diesem Kapitel wird die konzeptionelle Entwicklung und technische Umsetzung des vorgestellten Erkennungssystems dieser Arbeit erläutert. Es wird der Weg von der Problemstellung bis hin zur Lösung beschrieben. Dabei wird genauer auf die Designentscheidungen und die Architektur der einzelnen Komponenten der Verarbeitungskette eingegangen.
+In diesem Kapitel wird die konzeptionelle Entwicklung des vorgestellten Erkennungssystems dieser Arbeit erläutert. Es wird der Weg von der Problemstellung bis hin zur Lösung beschrieben. Dabei wird genauer auf die Designentscheidungen und die Algorithmen der einzelnen Komponenten der Verarbeitungskette eingegangen. Die technische Umsetzung in Software folgt in Kapitel~\ref{sec:implementierung}.
 
 \section{Gesamtarchitektur und Datenfluss}
-Um zuverlässig beurteilen zu können ob eine Katze ein Beutetier im Maul trägt, reicht weder eine reine Objekterkennung noch eine reine Bildsegmentierung aus. Da wir nur einen begrenzten Datensatz an Katzen mit Beutetieren zur Verfügung haben, ist es sinnvoll diese Aufgabe auf mehrere Stufen zu teilen \cite{baumann2020smartcatflap}. Daraus ergibt sich eine Verarbeitungskette aus Objekterkennung, Objektverfolgung, Bildsegmentierung und zeitlicher Zustandsmodellierung. Dabei sieht die finale Verarbeitungskette wie folgt aus:
+\label{sec:architektur}
+Um zuverlässig beurteilen zu können, ob eine Katze ein Beutetier im Maul trägt, reicht weder eine reine Objekterkennung noch eine reine Bildsegmentierung aus. Da nur ein begrenzter Datensatz an Katzen mit Beutetieren zur Verfügung steht (Abschnitt~\ref{sec:daten_beute}), ist es sinnvoll, diese Aufgabe auf mehrere Stufen zu teilen \cite{baumann2020smartcatflap}. Während die Objekterkennung zeigt, wo sich eine Katze befindet, ist damit noch nicht bekannt, ob die Katze Beute im Maul trägt. Diese Frage beantwortet eine nachgelagerte Bildsegmentierung. Dieser Ansatz hat den Vorteil, dass die Segmentierung nicht mehr das ganze Bild verstehen muss, das Modell bekommt lediglich einen Ausschnitt um das Gesicht der Katze. Dieser Ansatz benötigt einen wesentlich kleineren Datensatz, da die Segmentierung immer eine ähnliche Aufgabe mit wenig Varianz bekommt. Daraus ergibt sich eine Verarbeitungskette aus Objekterkennung, Objektverfolgung, Bildsegmentierung und zeitlicher Zustandsmodellierung. Dabei sieht die finale Verarbeitungskette wie folgt aus:
 
 \begin{enumerate}
-	\item Ein Einzelbild der Kamera wird aufgenommen.
-	\item Die YOLO Objekterkennung analysiert das Bild.
+	\item Ein Einzelbild der Kamera wird aufgenommen und in Graustufen umgewandelt.
+	\item Die YOLO-Objekterkennung analysiert das Bild.
 	\begin{enumerate}
 		\item Wenn keine Katze gefunden wurde, endet die Kette hier.
 		\item Wird mindestens eine Katze gefunden, so wird jedes Katzengesicht aus dem Bild extrahiert.
 	\end{enumerate}
 	\item Der ByteTrack-Algorithmus ordnet den Katzengesichtern eine Identität zu oder erstellt eine neue, sollte die Katze frisch ins Bild gekommen sein.
 	\item Das YOLO-Segmentierungsmodell untersucht jeden Bildausschnitt einzeln und liefert für jede Katze einen Konfidenzwert, dass sie Beute trägt.
-	\item Der Zustandsautomat aggregiert die Ergebnisse der Bildsegmentierung über die Zeit und trifft dann eine finale Entscheidung, in welchem Zustand (z.\,B. \glqq Katze mit Beute\grqq) sich die verfolgten Objekte befindet.
+	\item Der Zustandsautomat aggregiert die Ergebnisse der Bildsegmentierung über die Zeit und trifft dann eine finale Entscheidung, in welchem Zustand (z.\,B. \glqq Katze mit Beute\grqq) sich die verfolgten Objekte befinden.
 	\begin{enumerate}
-		\item Trägt eine Katze Beute im Maul so wird die Klappe geschlossen.
+		\item Trägt eine Katze Beute im Maul, so wird die Klappe geschlossen.
 		\item Sind alle Katzen über das gesamte Zeitfenster als sauber erkannt worden, so wird die Klappe geöffnet.
 	\end{enumerate}
 \end{enumerate}
@@ -43,7 +44,7 @@ Abbildung~\ref{fig:pipeline} zeigt die Verarbeitungskette im Überblick.
 		\node[note, right=5mm of cam] {ca.\ 8 Einzelbilder pro Sekunde};
 		\node[note, right=5mm of det] {Begrenzungsrahmen der Katzengesichter};
 		\node[note, right=5mm of trk] {eindeutige Identität je Katze};
-		\node[note, right=5mm of crop] {seitlich je 56\,\%, nach unten 106\,\%, oben 47\,\% kleiner};
+		\node[note, right=5mm of crop] {Algorithmus~\ref{alg:crop}};
 		\node[note, right=5mm of seg] {höchster Konfidenzwert für Beute};
 		\node[note, right=5mm of sm] {Durchschnitt über 30 Einzelbilder, Schwellenwert 0,3};
 		\node[note, right=5mm of dec] {sperren bei Beute, freigeben bei sauberen Katzen};
@@ -53,33 +54,102 @@ Abbildung~\ref{fig:pipeline} zeigt die Verarbeitungskette im Überblick.
 \end{figure}
 
 \section{Vorverarbeitung für Infrarot-Nachtsicht}
-Da Katzen ihre Beute nicht nur am Tag bei optimaler Belichtung ins Haus bringen, ist eine zentrale Anforderung an das System das es auch Nachts und bei schlechter Belichtung funktioniert. Das bringt eine weitere Schwierigkeit mit sich: Nachtsichtkameras schalten bei Dunkelheit auf Infrarot um, wodurch Graustufenbilder entstehen.
+\label{sec:vorverarbeitung}
+Da Katzen ihre Beute nicht nur am Tag bei optimaler Belichtung ins Haus bringen, ist eine zentrale Anforderung an das System, dass es auch nachts und bei schlechter Belichtung funktioniert. Das bringt eine weitere Schwierigkeit mit sich: Nachtsichtkameras schalten bei Dunkelheit auf Infrarot um, wodurch Graustufenbilder entstehen.
 
-Damit das neuronale Netz die Farbinformationen nicht erlernt, werden alle Bilder vor dem Training und der Inferenz zu Graustufenbildern konvertiert. Andernfalls würde weder Objekterkennung noch Bildsegmentierung bei Nacht zuverlässig funktionieren.
+Damit das neuronale Netz die Farbinformationen nicht erlernt, werden alle Bilder vor dem Training und der Inferenz zu Graustufenbildern konvertiert. Andernfalls würde weder Objekterkennung noch Bildsegmentierung bei Nacht zuverlässig funktionieren. Für die Umwandlung wird die gewichtete Summe der Farbkanäle verwendet \cite{bradski2000opencv}:
+\begin{equation}
+	Y = 0{,}299 \cdot R + 0{,}587 \cdot G + 0{,}114 \cdot B.
+	\label{eq:grau}
+\end{equation}
+Ein Infrarotbild bleibt durch diese Umwandlung unverändert, ein Farbbild wird dagegen auf denselben Wertebereich abgebildet. Beide Modelle erhalten daher bei Tag und Nacht Eingaben derselben Art.
+
+Beide Modelle erwarten eine Eingabe von $640 \times 640$ Pixeln. Ein Einzelbild der Kamera bzw.\ ein Bildausschnitt wird dazu unter Beibehaltung des Seitenverhältnisses so skaliert, dass die längere Seite 640 Pixel beträgt, und auf der kürzeren Seite mit einem einheitlichen grauen Rand (Grauwert 114) aufgefüllt (\emph{engl. Letterbox}) \cite{jocher2024yolo}. Die Skalierung erfolgt durch bilineare Interpolation \cite{bradski2000opencv}.
 
 \section{Training und Anpassung des Objektdetektors (YOLO26n)}
-Für die Objekterkennung kommt die Archtitektur YOLO26 in der Ausführung \texttt{yolo26n} zum Einsatz. Sie ist die kleinste und bietet hohe Erkennungsgenauigkeit während es die notwendige Inferenzgeschwindigkeit für Einplatinencomputer liefert.
+\label{sec:detektor}
+Für die Objekterkennung kommt die Architektur YOLO26 in der Ausführung \texttt{yolo26n} zum Einsatz. Sie ist die kleinste Ausführung und bietet hohe Erkennungsgenauigkeit, während sie die notwendige Inferenzgeschwindigkeit für Einplatinencomputer liefert. Ein solches System benötigt niedrige Inferenzzeiten \cite{terven2023yolo}, damit das System verlässlich bleibt und die Katze nicht zu lange vor der Klappe warten muss. Das Modell liefert für jede erkannte Katze die exakten Koordinaten ihres Gesichtes, was die Basis für die Objektverfolgung bildet.
 
-Standardmodelle von YOLO26 sind nicht spezifisch auf die Erkennung von Katzengesichtern abgestimmt. Daher wurde eine Feinabstimmung für genau dieses Problem durchgeführt \cite{yosinski2014transferable}. Grundlage hierfür ist der Kaggle-Datensatz (Cat Dataset von Crawford \cite{kaggle2024cat}), da dieser bereits Annotationen für das Gesicht enthält. Der Datensatz beinhaltet die Koordinaten für Augen, Ohren und Mund. Um diese für YOLO nutzbar zu machen, müssen sie in ein Begrenzungsrahmen-Format umgewandelt werden. Dafür wurde ein Algorithmus entwickelt, der die Breite des Rahmens durch die Ohren und die Höhe durch die Ohren und den Mund vorgibt.
+Standardmodelle von YOLO26 sind nicht spezifisch auf die Erkennung von Katzengesichtern abgestimmt. Daher wurde eine Feinabstimmung für genau dieses Problem durchgeführt \cite{yosinski2014transferable}. Sowohl der Gesichtsdetektor als auch das Segmentierungsmodell werden auf diese Weise aus vortrainierten YOLO26-Modellen abgeleitet (Abschnitt~\ref{subsec:transfer}). Grundlage für den Detektor ist der Kaggle-Datensatz (Cat Dataset von Crawford \cite{kaggle2024cat}), da dieser bereits Annotationen für das Gesicht enthält. Der Datensatz beinhaltet die Koordinaten für Augen, Ohren und Mund. Um diese für YOLO nutzbar zu machen, müssen sie in ein Begrenzungsrahmen-Format umgewandelt werden. Dafür wurde Algorithmus~\ref{alg:landmarks} entwickelt, der die Breite des Rahmens durch die Ohren und die Höhe durch die Ohren und den Mund vorgibt.
 
-Die Feinabstimmung des YOLO26n-Modells erfolgte über 100 Epochen und einer Bildauflösung von 640x640 Pixeln und der Standard YOLO-Augmentation \cite{ultralytics_augmentation}. Um eine Überanpassung des Modells zu vermeiden, wird das Training abgebrochen, sollte in den letzten zehn Epochen keine Verbesserung mehr eintreten. \cite{goodfellow2016deep}.
+\begin{algorithm}[htbp]
+	\caption{Begrenzungsrahmen eines Katzengesichts aus den Landmarken des Cat Dataset.}
+	\label{alg:landmarks}
+	\begin{algorithmic}[1]
+		\Procedure{LandmarkBox}{$P, W, H$}
+		\Input{Landmarken $P$ (linkes Auge, rechtes Auge, Mund, je drei Punkte pro Ohr), Bildbreite $W$, Bildhöhe $H$}
+		\State $S \gets \{p_{\mathrm{Auge,l}}, p_{\mathrm{Auge,r}}, p_{\mathrm{Mund}}, p_{\mathrm{Ohr,l}}, p_{\mathrm{Ohr,r}}\}$ \Comment{Augen, Mund, äußere Ohrpunkte}
+		\State $x_1 \gets \min_{p \in S} p_x$, \; $x_2 \gets \max_{p \in S} p_x$
+		\State $y_1 \gets \min_{p \in S} p_y$, \; $y_2 \gets \max_{p \in S} p_y$
+		\State $h \gets y_2 - y_1$
+		\State $y_2 \gets \min(H, \; y_2 + 0{,}2 \cdot h)$ \Comment{Kinn unterhalb des Mundpunktes}
+		\State $x_1 \gets \max(0, x_1)$, \; $x_2 \gets \min(W, x_2)$, \; $y_1 \gets \max(0, y_1)$
+		\State \Return $(x_1, y_1, x_2, y_2)$
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}
+
+Die Feinabstimmung des YOLO26n-Modells erfolgte über 100 Epochen mit einer Bildauflösung von $640 \times 640$ Pixeln und der Standard-YOLO-Augmentation \cite{ultralytics_augmentation}. Um eine Überanpassung des Modells zu vermeiden, wird das Training abgebrochen, sollte in den letzten 20 Epochen keine Verbesserung mehr eintreten \cite{goodfellow2016deep}.
 
 \section{Automatisierte Generierung des Segmentierungs-Datensatzes}
-Für die Segmentierung, ob die Katze Beute im Maul trägt, gab es leider keinen brauchbaren Datensatz. Für das Training werden zwei Arten von Bildern benötigt, Katzen mit und Katzen ohne Beute. Die Katzen ohne Beute können wir wieder aus dem Kaggle-Datensatz (Cat Dataset von Crawford \cite{kaggle2024cat}) verwenden. Katzen mit Beute auf der anderen Seite sind schwierig zu bekommen, entweder sie sind qualitativ minderwertig oder Urheberrechtlich geschützt. 
+\label{sec:generierung}
+Für die Segmentierung, ob die Katze Beute im Maul trägt, ist kein frei verfügbarer Datensatz in ausreichender Qualität vorhanden. Für das Training werden zwei Arten von Bildern benötigt, Katzen mit und Katzen ohne Beute. Die Katzen ohne Beute stammen wieder aus dem Kaggle-Datensatz (Cat Dataset von Crawford \cite{kaggle2024cat}). Katzen mit Beute auf der anderen Seite sind schwierig zu bekommen, entweder sie sind qualitativ minderwertig oder urheberrechtlich geschützt.
 
-Die Bilder von Katzen mit Beute, lies ich mir daher von Gemini \cite{geminiteam2023gemini} generieren. Mithilfe der offiziellen Gemini Application Programming Interface (API), entwickelte ich einen Algorithmus, der unter Berücksichtigung des Benutzungslimits automatisch Bilder von Katzen mit Beute in unterschiedlichen Posen und Entfernungen generiert.
+Die Bilder von Katzen mit Beute wurden daher mit Gemini \cite{geminiteam2023gemini} generiert. Dafür wurde Algorithmus~\ref{alg:generierung} entwickelt, der unter Berücksichtigung des Benutzungslimits automatisch Bilder von Katzen mit Beute in unterschiedlichen Posen und Entfernungen anfordert. Jede Anfrage kombiniert zufällig Fellfarbe, Rasse, Beutetier, Pose und Umgebung, damit sich die Bilder möglichst stark unterscheiden.
 
-Für die Vorbereitung des Datensatzes zur Feinabstimmung des YOLO26n Segmentierungsmodells, wird der zuvor trainierte Katzengesichts-Detektor verwendet. Er erkennt die Katzengesichter in den Bildern ohne Beute und schneidet sie genauso zu wie später bei der Inferenz. Diese Ausschnitte werden als Negativbeispiele ohne Annotation in den Datensatz aufgenommen. Die Bilder mit Beute wurden mithilfe der KI-gestützten Annotation von Roboflow \cite{roboflow2025} mit Segmentierungsmasken der Beutetiere versehen und anschließend händisch überprüft. 
+\begin{algorithm}[htbp]
+	\caption{Automatisierte Generierung der Trainingsbilder mit Beute.}
+	\label{alg:generierung}
+	\begin{algorithmic}[1]
+		\Procedure{GeneriereBilder}{$n$}
+		\Input{Anzahl der Anfragen $n$; Listen von Fellfarben $F$, Rassen $R$, Beutetieren $B$, Posen $O$ und Umgebungen $U$}
+		\For{$i \gets 1$ \textbf{to} $n$}
+			\State $(f, r, b, o, u) \gets$ zufällige Auswahl aus $F \times R \times B \times O \times U$
+			\State $q_i \gets$ Textvorlage \glqq fotorealistische Aufnahme einer Katze $(f, r)$ mit $b$ im Maul, Pose $o$, Umgebung $u$\grqq
+			\State Sende $q_i$ an das Bildmodell
+			\State Warte, bis das Bild erzeugt ist (30\,s), und anschließend weitere 10\,s \Comment{Benutzungslimit}
+			\If{Fehler bei der Anfrage}
+				\State Warte 30\,s und fahre mit der nächsten Anfrage fort
+			\EndIf
+		\EndFor
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}
+
+Für die Vorbereitung des Datensatzes zur Feinabstimmung des YOLO26n-\hspace{0pt}Segmentierungsmodells wird der zuvor trainierte Katzengesichts-Detektor verwendet. Er erkennt die Katzengesichter in den Bildern ohne Beute und schneidet sie genauso zu wie später bei der Inferenz (Abschnitt~\ref{sec:bildausschnitt}). Diese Ausschnitte werden als Negativbeispiele ohne Annotation in den Datensatz aufgenommen. Die Bilder mit Beute wurden mithilfe der KI-gestützten Annotation von Roboflow \cite{roboflow2025} mit Segmentierungsmasken der Beutetiere versehen und anschließend händisch überprüft.
 
 Das Segmentierungsmodell hat somit immer die gleiche Eingangslage: Es bekommt stets den erweiterten Ausschnitt um das Katzengesicht ohne viel Hintergrund. Das bildet eine geeignete Trainingsgrundlage, da die Segmentierung in der späteren Inferenz genau die gleichen Eingangsbilder erhält.
 
 \section{Bildausschnitt-Extraktion}
 \label{sec:bildausschnitt}
-Da der Eingang des Segmentierungsmodells der Ausgang des Detektors ist, müssen beide die erforderlichen Informationen erhalten. Während der Detektor am besten funktioniert, wenn er nur auf das Katzengesicht trainiert wird, benötigt er auch die Information, was sich unter dem Maul des Katzengesichts befindet.
+Da der Eingang des Segmentierungsmodells der Ausgang des Detektors ist, müssen beide die erforderlichen Informationen erhalten. Während der Detektor am besten funktioniert, wenn er nur auf das Katzengesicht trainiert wird, benötigt das Segmentierungsmodell auch die Information, was sich unter dem Maul des Katzengesichts befindet.
 
-Daher wird der Begrenzungsrahmen des Detektors verändert bevor ihn das Segmentierungsmodell bekommt. Das Katzengesicht wird nach untenhin um 106\,\% der Gesichtshöhe und seitlich um jeweils 56\,\% der Gesichtsbreite erweitert um sicher zu gehen das die Beute im Bild ist. Da der Begrenzungsrahmen des Detektors auch die Ohren umfasst, wird er oben um 47\,\% der Gesichtshöhe verkleinert. Die Werte sind so gewählt, dass der Ausschnitt den Bildern entspricht, mit denen das Segmentierungsmodell trainiert wurde.
+Daher wird der Begrenzungsrahmen des Detektors verändert, bevor ihn das Segmentierungsmodell bekommt. Für einen Gesichtsrahmen $(x_1, y_1, x_2, y_2)$ mit der Breite $w = x_2 - x_1$ und der Höhe $h = y_2 - y_1$ ergibt sich der erweiterte Rahmen als
+\begin{equation}
+	(x_1', y_1', x_2', y_2') = \bigl(x_1 - s \cdot w,\; y_1 - t \cdot h,\; x_2 + s \cdot w,\; y_2 + b \cdot h\bigr)
+	\label{eq:crop}
+\end{equation}
+mit $s = 0{,}56$, $t = -0{,}47$ und $b = 1{,}06$. Das Katzengesicht wird also nach unten hin um 106\,\% der Gesichtshöhe und seitlich um jeweils 56\,\% der Gesichtsbreite erweitert, um sicherzugehen, dass die Beute im Bild ist. Da der Begrenzungsrahmen des Detektors auch die Ohren umfasst, wird er oben um 47\,\% der Gesichtshöhe verkleinert. Die Werte wurden anhand der Trainingsbilder mit Beute festgelegt: Die Bilder wurden so zugeschnitten, dass das Beutetier in jedem Ausschnitt vollständig enthalten ist, und das Segmentierungsmodell wurde auf diesen Ausschnitten trainiert. Bei der Inferenz wird derselbe Ausschnitt nach Gleichung~\eqref{eq:crop} verwendet, damit das Modell Eingaben derselben Art erhält wie beim Training.
 
-Detektor und Segmentierungsmodell wurden direkt mit einkanaligen Graustufenbildern trainiert und erhalten das Bild beziehungsweise den Ausschnitt als einkanaliges Bild. Zuvor wird der Ausschnitt mit schwarzen Rändern zu einem Quadrat aufgefüllt. Abbildung~\ref{fig:ausschnitt} zeigt ein Beispiel.
+Detektor und Segmentierungsmodell wurden direkt mit einkanaligen Graustufenbildern trainiert und erhalten das Bild beziehungsweise den Ausschnitt als einkanaliges Bild. Zuvor wird der Ausschnitt mit schwarzen Rändern zu einem Quadrat aufgefüllt. Algorithmus~\ref{alg:crop} fasst die Schritte zusammen, Abbildung~\ref{fig:ausschnitt} zeigt ein Beispiel.
+
+\begin{algorithm}[htbp]
+	\caption{Erzeugung des Bildausschnitts für das Segmentierungsmodell.}
+	\label{alg:crop}
+	\begin{algorithmic}[1]
+		\Procedure{Ausschnitt}{$I, (x_1, y_1, x_2, y_2)$}
+		\Input{Graustufenbild $I$ der Größe $W \times H$, Gesichtsrahmen des Detektors}
+		\Output{quadratischer Ausschnitt $A$, Kennzeichen $v$, ob der Ausschnitt vollständig im Bild liegt}
+		\State $(x_1', y_1', x_2', y_2') \gets$ erweiterter Rahmen nach Gleichung~\eqref{eq:crop}
+		\State $v \gets x_1' \geq 0 \wedge y_1' \geq 0 \wedge x_2' \leq W \wedge y_2' \leq H$
+		\State Beschneide $(x_1', y_1', x_2', y_2')$ auf den Bildbereich $[0, W] \times [0, H]$
+		\State $A \gets I[y_1' : y_2',\; x_1' : x_2']$
+		\State $d \gets \max(\text{Breite}(A), \text{Höhe}(A))$
+		\State Fülle $A$ beidseitig mit schwarzen Pixeln auf $d \times d$ auf
+		\State \Return $(A, v)$
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}
 
 \begin{figure}[htbp]
 	\centering
@@ -90,15 +160,20 @@ Detektor und Segmentierungsmodell wurden direkt mit einkanaligen Graustufenbilde
 
 
 \section{Training des Segmentierungsmodells (YOLO-Segmentierung)}
-Als Segmentierungsmodell kommt wie beim Detektor ein YOLO-Modell zum Einsatz. Dadurch das wir uns bereits in der Ultralytics Umgebung befinden und moderne YOLO-Versionen hochoptimierte Netzwerke für Segmentierungsaufgaben bereitstellen, war diese Entscheidung naheliegend.
+\label{sec:segmentierung}
+Als Segmentierungsmodell kommt wie beim Detektor ein YOLO-Modell zum Einsatz. Da Detektor und Segmentierungsmodell damit dieselbe Softwareumgebung nutzen und moderne YOLO-Versionen hochoptimierte Netzwerke für Segmentierungsaufgaben bereitstellen, war diese Entscheidung naheliegend.
 
-Das Modell bekommt ein 640x640 Pixel großes Bild und liefert für jedes erkannte Beutetier eine Segmentierungsmaske und einen Konfidenzwert. Dadurch dass der Datensatz des Modells relativ klein ist, wird hier stark auf Datenvervielfältigung gesetzt (zufällige Rotation des Bildes um bis zu 10°, horizontale Spiegelung, Variation von Helligkeit und Sättigung). Die Mosaik-Augmentation, bei der vier Bilder zu einem zusammengesetzt werden, ist deaktiviert, damit kleine Beutetiere nicht verloren gehen. Durch diese Augmentationsschritte wird das Modell robuster gegen unbekannte Posen der Katzen. 
+Gegenüber einer reinen Bildklassifikation des Ausschnitts in \glqq Beute\grqq\ und \glqq keine Beute\grqq\ hat die Segmentierung den Vorteil, dass das Modell beim Training die Lage der Beute pixelgenau vorgegeben bekommt. Ein Klassifikator erhält dagegen nur eine Bezeichnung für das gesamte Bild und kann sich dabei auch an Merkmalen orientieren, die nur zufällig mit der Beute zusammenhängen, etwa am Hintergrund der generierten Bilder. Zudem lässt sich anhand der Maske nachvollziehen, welche Bildregion das Modell als Beute ansieht.
+
+Die Aufgabe des Segmentierungsmodells ist somit, die Beute im Maul der Katze pixelgenau zu markieren. Das Modell bekommt ein $640 \times 640$ Pixel großes Bild und liefert für jedes erkannte Beutetier eine Segmentierungsmaske und einen Konfidenzwert. Der höchste Konfidenzwert eines Bildausschnitts gibt an, wie wahrscheinlich die Katze Beute trägt. Findet das Modell keine Beute, ist der Wert 0.
+
+Da der Datensatz des Modells relativ klein ist, wird hier stark auf Datenvervielfältigung gesetzt (zufällige Rotation des Bildes um bis zu 10°, horizontale Spiegelung, Variation von Helligkeit und Sättigung). Die Mosaik-Augmentation, bei der vier Bilder zu einem zusammengesetzt werden, ist deaktiviert, damit kleine Beutetiere nicht verloren gehen. Durch diese Augmentationsschritte wird das Modell robuster gegen unbekannte Posen der Katzen.
 
 \section{Objektverfolgung und Entwicklung des Zustandsmodells}
 \label{sec:methodik_zustand}
-Wenn sich eine Katze der Klappe nähert, ändert sich die Qualität der Bilder durch Bewegungsunschärfe oder ungünstige Winkel stark. Das hat zur Folge, dass die Ausgaben des Segmentierungsmodells schwanken. Wenn z.b. die Beute kurzzeitig verdeckt ist, würde das zur Folge haben das die Katze ins Haus darf. 
+Wenn sich eine Katze der Klappe nähert, ändert sich die Qualität der Bilder durch Bewegungsunschärfe oder ungünstige Winkel stark. Das hat zur Folge, dass die Ausgaben des Segmentierungsmodells schwanken. Wenn z.\,B. die Beute kurzzeitig verdeckt ist, würde das zur Folge haben, dass die Katze ins Haus darf.
 
-Damit dieses Problem eingedämpft wird, wurde die Objekterkennung um den ByteTrack-Algorithmus erweitert. Dadurch bekommt eine Katze beim ersten auftreten im Bild eine eindeutige Objekt-ID, diese ID bleibt in den darauffolgenden Bildern für diese Katze gleich. Basierend auf der Eindeutigkeit jeder Katze konnte nun ein Zustandsautomat entwickelt werden. Diese Klasse \texttt{StateMachine} verwaltet für jede erkannte Katze (\texttt{track\_id}) ein \texttt{TrackState}-Objekt. Das Modell kennt vier Zustände:
+Damit dieses Problem eingedämpft wird, wurde die Objekterkennung um den ByteTrack-\hspace{0pt}Algorithmus erweitert. ByteTrack verwendet auch Erkennungen mit niedrigem Konfidenzwert (Abschnitt~\ref{subsec:bytetrack}) und eignet sich daher gut für die unvorhersehbaren Bewegungen und Verdeckungen vor einer Katzenklappe. Dadurch bekommt eine Katze beim ersten Auftreten im Bild eine eindeutige Objekt-ID, diese ID bleibt in den darauffolgenden Bildern für diese Katze gleich. Basierend auf der Eindeutigkeit jeder Katze wurde ein Zustandsautomat entwickelt, der für jede verfolgte Katze einen eigenen Zustand führt. Das Modell kennt vier Zustände:
 
 \begin{itemize}
     \item \texttt{NO\_CAT}: Es befindet sich kein relevantes Objekt im Sichtfeld.
@@ -107,9 +182,38 @@ Damit dieses Problem eingedämpft wird, wurde die Objekterkennung um den ByteTra
     \item \texttt{CAT\_WITH\_PREY}: Eine Katze wurde erkannt und trägt mit hinreichender Sicherheit eine Beute.
 \end{itemize}
 
-Damit nun die Systementscheidung nicht durch das aktuellste Einzelbild getroffen wird, speichert das \texttt{TrackState}-Objekt eine Historie der Konfidenzwerte des Segmentierungsmodells der letzten 30 Bilder. Der aktuelle Zustand wird bei jedem Bild neu berechnet, dabei wird einfach der gleitende Durchschnitt der Historie berechnet. Wird der Schwellenwert von 0,3 erreicht oder überschritten, so wird die Katze als \texttt{CAT\_WITH\_PREY} markiert. Fällt der Wert darunter wird sie als \texttt{CAT\_NO\_PREY} markiert, sofern bereits 30 Werte gesammelt wurden. Die Übergänge zwischen den Zuständen einer Katze sind in Abbildung~\ref{fig:zustaende} dargestellt.
+Damit die Systementscheidung nicht durch das aktuellste Einzelbild getroffen wird, wird für jede Katze $k$ eine Historie $H_k$ der Konfidenzwerte $p$ des Segmentierungsmodells der letzten $N = 30$ Bilder gespeichert. Der aktuelle Zustand wird bei jedem Bild neu berechnet, dabei wird der gleitende Durchschnitt der Historie berechnet:
+\begin{equation}
+	\bar{p}_k = \frac{1}{|H_k|} \sum_{p \in H_k} p.
+	\label{eq:mittelwert}
+\end{equation}
+Wird der Schwellenwert $\tau = 0{,}3$ erreicht oder überschritten, so wird die Katze als \texttt{CAT\_WITH\_PREY} markiert. Fällt der Wert darunter, wird sie als \texttt{CAT\_NO\_PREY} markiert, sofern bereits 30 Werte gesammelt wurden. Algorithmus~\ref{alg:update} zeigt die Aktualisierung, die Übergänge zwischen den Zuständen einer Katze sind in Abbildung~\ref{fig:zustaende} dargestellt.
 
-Ragt der erweiterte Bildausschnitt über den Bildrand hinaus, etwa wenn die Katze direkt vor der Kamera steht, fehlt ein Teil des Bereichs, in dem sich die Beute befinden würde. Der Konfidenzwert eines solchen Einzelbildes wird daher nicht in die Historie aufgenommen und der Zustand der Katze bleibt unverändert. Die Katze gilt dennoch als erkannt und wird nicht aus dem Speicher entfernt.
+Ragt der erweiterte Bildausschnitt über den Bildrand hinaus, etwa wenn die Katze direkt vor der Kamera steht, fehlt ein Teil des Bereichs, in dem sich die Beute befinden würde. Der Konfidenzwert eines solchen Einzelbildes wird daher nicht in die Historie aufgenommen und der Zustand der Katze bleibt unverändert (Randregel). Die Katze gilt dennoch als erkannt und wird nicht aus dem Speicher entfernt.
+
+\begin{algorithm}[htbp]
+	\caption{Aktualisierung des Zustands einer verfolgten Katze $k$ in Einzelbild $t$.}
+	\label{alg:update}
+	\begin{algorithmic}[1]
+		\Procedure{Aktualisiere}{$k, p, v, t$}
+		\Input{Konfidenzwert $p$ der Segmentierung, Kennzeichen $v$ aus Algorithmus~\ref{alg:crop}, Bildnummer $t$}
+		\State $t_k^{\mathrm{zuletzt}} \gets t$ \Comment{Katze gilt als gesehen}
+		\If{$\neg v$} \Comment{Randregel}
+			\State \Return $z_k$ \Comment{Zustand bleibt unverändert}
+		\EndIf
+		\State Füge $p$ an $H_k$ an; ist $|H_k| > N$, entferne den ältesten Wert
+		\State $\bar{p}_k \gets$ Mittelwert von $H_k$ nach Gleichung~\eqref{eq:mittelwert}
+		\If{$\bar{p}_k \geq \tau$}
+			\State $z_k \gets \texttt{CAT\_WITH\_PREY}$
+		\ElsIf{$|H_k| < N$}
+			\State $z_k \gets \texttt{GATHERING\_HISTORY}$
+		\Else
+			\State $z_k \gets \texttt{CAT\_NO\_PREY}$
+		\EndIf
+		\State \Return $z_k$
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}
 
 \begin{figure}[htbp]
 	\centering
@@ -136,8 +240,32 @@ Ragt der erweiterte Bildausschnitt über den Bildrand hinaus, etwa wenn die Katz
 \end{figure}
 
 
-Der Schwellenwert von 0,3 wurde anhand der Parameterreihe in Abschnitt~\ref{sec:ablation_sm} gewählt. Da der Durchschnitt über 30 Einzelbilder einzelne Ausreißer bereits stark glättet, kann der Schwellenwert niedrig angesetzt werden, ohne dass die Katze zu Unrecht draußen bleiben muss. Dieser Wert ist aber nicht in Stein gemeißelt. Wenn es für den Endanwender wichtiger wäre, dass die Katze im Zweifel ins Haus darf, würde man den Wert höher ansetzen, beispielsweise bei 0,5. Bei einem Zeitfenster von 30 Einzelbildern bringt dies jedoch keinen Vorteil für die Katze, da der Komfortfehler für alle untersuchten Schwellenwerte gleich bleibt (Abschnitt~\ref{sec:ablation_sm}).
+Der Schwellenwert von 0,3 wurde anhand der Parameterreihe in Abschnitt~\ref{sec:ablation_sm} gewählt. Da der Durchschnitt über 30 Einzelbilder einzelne Ausreißer bereits stark glättet, kann der Schwellenwert niedrig angesetzt werden, ohne dass die Katze zu Unrecht draußen bleiben muss. Der Schwellenwert ist ein Parameter, der je nach Anforderung angepasst werden kann. Wenn es für den Endanwender wichtiger wäre, dass die Katze im Zweifel ins Haus darf, würde man den Wert höher ansetzen, beispielsweise bei 0,5. Bei einem Zeitfenster von 30 Einzelbildern bringt dies jedoch keinen Vorteil für die Katze, da der Komfortfehler für alle untersuchten Schwellenwerte gleich bleibt (Abschnitt~\ref{sec:ablation_sm}).
 
-Aus den Zuständen aller Katzen ergibt sich die Entscheidung über die Klappe. Trägt mindestens eine Katze Beute, wird die Klappe sofort gesperrt. Freigegeben wird sie erst, wenn alle Katzen im Bild eine vollständige Historie besitzen und als sauber gelten. Dabei werden bei Katzen ohne vollständige Historie nur jene berücksichtigt, die im aktuellen Einzelbild sichtbar sind. Vergibt der Tracker einer Katze eine neue Identität, blockiert der zurückgebliebene, kurzlebige Track die Freigabe somit nicht. Eine Katze mit Beute hält die Sperre hingegen aufrecht, bis sie aus dem Speicher entfernt wird, auch wenn sie vorübergehend nicht erkannt wird. Entfernt wird sie erst, wenn sie 30 Einzelbilder (3,75 Sekunden) lang nicht erkannt wurde. Damit die Klappe nicht ständig auf- und zugeht, wird eine erneute Freigabe frühestens fünf Sekunden nach dem letzten Wechsel erlaubt.
+Aus den Zuständen aller Katzen ergibt sich die Entscheidung über die Klappe (Algorithmus~\ref{alg:global}). Trägt mindestens eine Katze Beute, wird die Klappe sofort gesperrt. Freigegeben wird sie erst, wenn alle Katzen im Bild eine vollständige Historie besitzen und als sauber gelten. Dabei werden bei Katzen ohne vollständige Historie nur jene berücksichtigt, die im aktuellen Einzelbild sichtbar sind. Vergibt der Tracker einer Katze eine neue Identität, blockiert der zurückgebliebene, kurzlebige Track die Freigabe somit nicht. Eine Katze mit Beute hält die Sperre hingegen aufrecht, bis sie aus dem Speicher entfernt wird, auch wenn sie vorübergehend nicht erkannt wird. Entfernt wird sie erst, wenn sie 30 Einzelbilder (3,75 Sekunden) lang nicht erkannt wurde. Damit die Klappe nicht ständig auf- und zugeht, wird eine erneute Freigabe frühestens fünf Sekunden nach dem letzten Wechsel erlaubt.
 
-Um Speicherlecks in der Zustandsmaschine zu verhindern, werden Katzen die das Bildfeld verlassen haben oder die länger als 30 Bilder nicht mehr gefunden werden (\texttt{max\_missed\_frames}) aus dem Speicher entfernt.
+\begin{algorithm}[htbp]
+	\caption{Entscheidung über die Klappe in Einzelbild $t$ zum Zeitpunkt $T$.}
+	\label{alg:global}
+	\begin{algorithmic}[1]
+		\Procedure{Entscheide}{$K, t, T$}
+		\Input{Menge $K$ der verfolgten Katzen, Bildnummer $t$, Zeitpunkt $T$ in Sekunden}
+		\State Entferne alle $k \in K$ mit $t - t_k^{\mathrm{zuletzt}} > 30$
+		\State $\mathit{beute} \gets \exists\, k \in K: z_k = \texttt{CAT\_WITH\_PREY}$
+		\State $\mathit{sauber} \gets \{k \in K : |H_k| = N \wedge z_k = \texttt{CAT\_NO\_PREY}\}$
+		\State $\mathit{offen} \gets \{k \in K : |H_k| < N \wedge z_k \neq \texttt{CAT\_WITH\_PREY} \wedge t_k^{\mathrm{zuletzt}} = t\}$
+		\If{$\mathit{beute}$}
+			\State $e \gets \textsc{Sperren}$ \Comment{sofort, ohne Wartezeit}
+		\ElsIf{$\mathit{sauber} \neq \emptyset \wedge \mathit{offen} = \emptyset$}
+			\State $e \gets \textsc{Freigeben}$
+		\Else
+			\State $e \gets$ keine Änderung
+		\EndIf
+		\If{$e = \textsc{Sperren} \wedge e \neq e^{\mathrm{zuletzt}}$}
+			\State melde $e$; \; $e^{\mathrm{zuletzt}} \gets e$; \; $T^{\mathrm{zuletzt}} \gets T$
+		\ElsIf{$e = \textsc{Freigeben} \wedge e \neq e^{\mathrm{zuletzt}} \wedge T - T^{\mathrm{zuletzt}} \geq 5$}
+			\State melde $e$; \; $e^{\mathrm{zuletzt}} \gets e$; \; $T^{\mathrm{zuletzt}} \gets T$
+		\EndIf
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}

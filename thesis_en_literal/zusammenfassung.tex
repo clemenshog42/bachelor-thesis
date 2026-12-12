@@ -1,0 +1,33 @@
+\chapter{Summary and Outlook}
+\label{sec:zusammenfassung}
+
+This bachelor thesis develops a robust access system for cats that prevents prey (e.g.\ mice or birds) from being brought into the home. By combining deep learning with temporal aggregation, a system was created that clearly outperforms frame-by-frame object detection on the test data.
+
+\section{Summary of the Findings}
+\label{subsec:zusammenfassung_erkenntnisse}
+
+The theoretical assumptions were successfully validated by the practical evaluation. In this use case, the classic monolithic object detector is considerably less accurate than the processing pipeline presented in this thesis, which consists of an object detector, an image segmentation model and temporal aggregation.
+
+First, a YOLO detector detects the cat's face. To ensure that prey in the cat's mouth is not cut off, the face crop is extended downwards by about one face height. In the second step, a YOLO segmentation model analyses whether there is prey in the cat's mouth. To compensate for misclassifications, a cat must prove that it is clean. Only then may it enter the home. For this purpose, the cat is tracked over several seconds with ByteTrack. The moving average of the last 30 frames (3.75 seconds at 8 frames per second) then decides whether the cat is allowed into the house or not.
+
+The evaluation with AI-generated video data demonstrated the success of the chosen architecture. The system never unlocked the flap in a frame showing prey and never locked out a clean cat. The chosen threshold of 0.3 locks the flap at even slight signs of prey. In return, clean cats wait 2.0 seconds on average until the flap is unlocked. The system therefore proves to be highly practical and runs efficiently on local devices at an average of 8 frames per second.
+
+The central research question can therefore be answered in the affirmative: a combination of object detection, object tracking and temporal smoothing is considerably more robust than conventional frame-by-frame evaluation.
+
+\section{Outlook and Possible Further Development}
+\label{subsec:ausblick}
+
+Although the system in its current form already reliably keeps out prey, practice shows that this approach also has weaknesses and limitations. These point to concrete opportunities for future improvement.
+
+\subsection{Continuous Collection of Uncertain Examples}
+The most promising way to increase system performance is to extend the dataset of cats with prey. To automate this, the application includes a feature that stores images in which the segmentation was uncertain. Future work can use this steadily growing dataset to retrain the YOLO segmentation model iteratively. Once the segmentation model can learn from these errors, the false alarm rate of the entire system can decrease. This procedure follows the principle of active learning, in which precisely those examples are selected about which the model is most uncertain \cite{settles2009active}.
+
+\subsection{Loss of Depth Information}
+A further limitation is the loss of 3D information in the image. As a result, objects in the background or even the cat's own body may be wrongly interpreted as being ``in the cat's mouth''. A possible extension would be to recover this 3D information using stereo cameras or time-of-flight sensors. This would make it possible to filter out false alarms in which the supposed prey is located far behind the cat's mouth.
+
+\subsection{Hardware Acceleration}
+The system currently runs exclusively on the CPU. Switching to dedicated hardware (e.g.\ Google Coral) would considerably increase the number of frames processed per second. This would allow more frames of the cat to be collected in the same amount of time, improving the temporal smoothing and reducing flickering even further.
+
+\vspace{0.5cm}
+
+In conclusion, the processing pipeline developed in this thesis provides a compact and robust foundation. It reliably prevents cats from bringing prey into the house and at the same time opens up interesting possibilities for extensions and improvements.

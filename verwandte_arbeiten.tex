@@ -15,7 +15,7 @@ Die dieser Arbeit am nächsten stehende Arbeit ist die Semesterarbeit von Bauman
 
 Auch dort werden die Ergebnisse der Einzelbilder zeitlich zusammengefasst. Jedes Einzelbild verändert eine kumulierte Punktzahl: Ein Klassifikationsergebnis unter 0,5 erhöht sie, ein Ergebnis über 0,5 verringert sie. Erst wenn die Punktzahl einen Schwellenwert von 2,93 erreicht, gilt die Katze als sauber. Wie in der vorliegenden Arbeit muss die Katze also beweisen, dass sie keine Beute trägt \cite{baumann2020smartcatflap}.
 
-Die Trainingsdaten stammen aus dem Internet und aus einem eigenen Netzwerk von Kameras, mit dem reale Aufnahmen gesammelt wurden. Der Datensatz umfasst rund 150 Bilder von Schnauzen mit Beute. Da nur etwa 3\,\% aller Heimkehrten einer Katze mit Beute erfolgen, ist der Datensatz stark unausgeglichen. Auf 57 realen Ereignissen mit rund 855 Einzelbildern erreicht das System eine Richtig-Positiv-Rate von etwa 93\,\% bei einer Falsch-Positiv-Rate von etwa 28\,\%. Die Verarbeitung erreicht etwa ein Bild pro Sekunde \cite{baumann2020smartcatflap, raspberrypi2020prey}.
+Die Trainingsdaten stammen aus dem Internet und aus einem eigenen Netzwerk von Kameras, mit dem reale Aufnahmen gesammelt wurden. Der Datensatz umfasst rund 150 Bilder von Schnauzen mit Beute. Da nur etwa 3\,\% aller Heimkehren einer Katze mit Beute erfolgen, ist der Datensatz stark unausgeglichen. Auf 57 realen Ereignissen mit rund 855 Einzelbildern erreicht das System eine Richtig-Positiv-Rate von etwa 93\,\% bei einer Falsch-Positiv-Rate von etwa 28\,\%. Die Verarbeitung erreicht etwa ein Bild pro Sekunde \cite{baumann2020smartcatflap, raspberrypi2020prey}.
 
 \section{Eigenbau-Projekte}
 \label{sec:rw_diy}
@@ -39,7 +39,26 @@ Keiner der Hersteller veröffentlicht das verwendete Verfahren, die Trainingsdat
 
 \section{Abgrenzung dieser Arbeit}
 \label{sec:rw_abgrenzung}
-Die vorliegende Arbeit greift die Grundidee des Cat Prey Analyzer auf, einen Bildausschnitt um den Kopf der Katze gezielt auf Beute zu untersuchen und die Ergebnisse über mehrere Einzelbilder zusammenzufassen. Sie hebt sich in folgenden Punkten davon ab:
+Die vorliegende Arbeit greift die Grundidee des Cat Prey Analyzer auf, einen Bildausschnitt um den Kopf der Katze gezielt auf Beute zu untersuchen und die Ergebnisse über mehrere Einzelbilder zusammenzufassen. Tabelle~\ref{tab:vergleich} stellt die Ansätze gegenüber. Keiner der bestehenden Ansätze verbindet eine zeitliche Zusammenfassung je Katze mit der Unterscheidung mehrerer Katzen, und nur der Cat Prey Analyzer ist nachvollziehbar dokumentiert und ausgewertet. Die vorliegende Arbeit hebt sich in folgenden Punkten davon ab:
+
+\begin{table}[htbp]
+	\centering
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabular}{lccccc}
+		\toprule
+		Ansatz & Zeitfenster & mehrere Katzen & Nacht & lokal & Auswertung \\
+		\midrule
+		Cat Prey Analyzer \cite{baumann2020smartcatflap} & ja & nein & ja & ja & pro Ereignis \\
+		Hamm \cite{hamm2019critterblock} & k.\,A. & nein & k.\,A. & ja & Entwickler \\
+		Mutel \cite{mutel2025catflap} & nein & k.\,A. & ja & nein & keine \\
+		Produkte \cite{flappie2024, onlycat2026, zeromouse2026} & k.\,A. & k.\,A. & teilweise & k.\,A. & Hersteller \\
+		diese Arbeit & ja, je Katze & ja & ja & ja & pro Einzelbild \\
+		\bottomrule
+	\end{tabular}
+	\caption[Vergleich der bestehenden Ansätze mit dieser Arbeit]{Vergleich der bestehenden Ansätze mit dieser Arbeit. Zeitfenster: zeitliche Zusammenfassung mehrerer Einzelbilder; Auswertung: Art der veröffentlichten Ergebnisse (k.\,A.: keine Angabe in der Quelle).}
+	\label{tab:vergleich}
+\end{table}
 
 \begin{enumerate}
 	\item \emph{Moderne Modelle}: Anstelle von MobileNetV2, Haar-Kaskaden und VGG16 kommen aktuelle YOLO26-Modelle zum Einsatz. Ein feinabgestimmter YOLO26n-Detektor lokalisiert direkt das Gesicht der Katze, ein Segmentierungsmodell auf Basis von YOLO26n untersucht den Bildausschnitt auf Beute.
